@@ -374,6 +374,105 @@ textarea:focus-visible {
   font-size: 0.78rem;
 }
 
+.source-file-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 2.75rem;
+  margin-block-start: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  text-underline-offset: 0.2em;
+}
+
+.source-file-entry strong {
+  color: var(--text-primary);
+}
+
+.source-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-6);
+}
+
+.source-mode button {
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.source-mode button[aria-pressed="true"] {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--paper-50);
+}
+
+.source-mode button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.document-upload {
+  display: grid;
+  gap: var(--space-3);
+  border-block: 1px solid var(--border);
+  padding-block: var(--space-6);
+}
+
+.document-upload label {
+  font-weight: 700;
+}
+
+.document-upload input {
+  width: 100%;
+  min-width: 0;
+}
+
+.document-upload input::file-selector-button {
+  min-height: 2.75rem;
+  margin-inline-end: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.source-preview {
+  margin-block: var(--space-6);
+  border-block-end: 1px solid var(--border);
+  padding-block-end: var(--space-4);
+}
+
+.source-preview summary {
+  min-height: 2.75rem;
+  padding-block: var(--space-3);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.source-preview__text {
+  max-height: 20rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.source-preview strong {
+  overflow-wrap: anywhere;
+}
+
 .button {
   min-height: 3rem;
   display: inline-flex;

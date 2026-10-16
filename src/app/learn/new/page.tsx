@@ -7,5 +7,5 @@ export default async function NewStudyPage(props: PageProps<"/learn/new">) {
   const rawUrl = parameters.url;
   const initialUrl = Array.isArray(rawUrl) ? rawUrl[0] : rawUrl;
 
-  return <SourceImporter initialUrl={initialUrl ?? ""} />;
+  return <SourceImporter initialUrl={initialUrl ?? ""} initialMode={parameters.mode === "file" ? "file" : "url"} />;
 }

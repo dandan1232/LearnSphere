@@ -25,7 +25,7 @@ export const sourceDocumentSchema = z.object({
   url: z.url(),
   title: z.string().min(1),
   language: z.string().min(2).max(16),
-  adapter: z.enum(["github", "docsify", "documentation", "article"]),
+  adapter: z.enum(["github", "docsify", "documentation", "article", "pdf", "docx", "markdown"]),
   chapters: z.array(sourceChapterSchema),
   sections: z.array(sourceSectionSchema),
   contentHash: z.string().min(1),

@@ -1,10 +1,23 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourceImporter } from "@/components/source-importer";
 
+const mocks = vi.hoisted(() => ({
+  push: vi.fn(),
+  putSource: vi.fn(),
+  inspectLocalDocument: vi.fn(),
+  selectLocalChapters: vi.fn(),
+}));
+
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: mocks.push }),
+}));
+vi.mock("@/lib/storage/database", () => ({ putSource: mocks.putSource }));
+vi.mock("@/lib/sources/local-document", () => ({
+  inspectLocalDocument: mocks.inspectLocalDocument,
+  selectLocalChapters: mocks.selectLocalChapters,
 }));
 
 const inspection = {
@@ -39,8 +52,32 @@ const inspection = {
   ],
 };
 
+const localInspection = {
+  ...inspection,
+  originalUrl: "urn:learnsphere:file:fixture",
+  adapter: "markdown",
+  title: "学习讲义.md",
+};
+
+const localSource = {
+  schemaVersion: 1,
+  id: "source-local",
+  url: localInspection.originalUrl,
+  title: localInspection.title,
+  language: localInspection.language,
+  adapter: localInspection.adapter,
+  chapters: localInspection.chapters,
+  sections: localInspection.sections,
+  contentHash: "fixture-hash",
+  importedAt: "2026-10-16T00:00:00.000Z",
+};
+
 describe("SourceImporter", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.putSource.mockResolvedValue(undefined);
+    mocks.inspectLocalDocument.mockResolvedValue({ inspection: localInspection, warnings: [] });
+    mocks.selectLocalChapters.mockResolvedValue(localSource);
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -56,5 +93,46 @@ describe("SourceImporter", () => {
     expect(await screen.findByRole("heading", { name: inspection.title })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /第六章 框架开发实践/ })).toBeChecked();
     expect(screen.getByText("找到 2 个可选章节 · 输出语言将跟随中文")).toBeInTheDocument();
+  });
+
+  it("previews and saves a local document without uploading its contents", async () => {
+    const user = userEvent.setup();
+    render(<SourceImporter initialUrl="" initialMode="file" />);
+    await user.upload(screen.getByLabelText("选择要学习的文档"), new File(["# 学习讲义"], "学习讲义.md", { type: "text/markdown" }));
+    expect(await screen.findByRole("heading", { name: "学习讲义.md" })).toBeInTheDocument();
+    expect((screen.getByLabelText("选择要学习的文档") as HTMLInputElement).files?.[0].name).toBe("学习讲义.md");
+    await user.click(screen.getByText("预览选中范围的正文"));
+    expect(screen.getByText("AgentScope 使用消息驱动架构，并强调工程化能力。")).toBeVisible();
+    await user.click(screen.getByRole("checkbox", { name: /第七章/ }));
+    await user.click(screen.getByRole("button", { name: /确认范围，继续设置/ }));
+    expect(mocks.selectLocalChapters).toHaveBeenCalledWith(localInspection, new Set(["chapter-6", "chapter-7"]));
+    expect(mocks.putSource).toHaveBeenCalledWith(localSource);
+    expect(mocks.push).toHaveBeenCalledWith("/learn/source-local/configure");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("clears the previous document when the next file cannot be parsed", async () => {
+    const user = userEvent.setup();
+    render(<SourceImporter initialUrl="" initialMode="file" />);
+    const input = screen.getByLabelText("选择要学习的文档");
+    await user.upload(input, new File(["# 好的文档"], "good.md"));
+    expect(await screen.findByRole("heading", { name: "学习讲义.md" })).toBeInTheDocument();
+    mocks.inspectLocalDocument.mockRejectedValueOnce(new Error("这个文件已损坏，请重新保存后再导入。"));
+    await user.upload(input, new File(["bad"], "bad.pdf"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("这个文件已损坏");
+    expect(screen.queryByRole("heading", { name: "学习讲义.md" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /确认范围，继续设置/ })).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("clears file-specific content when returning to web links", async () => {
+    const user = userEvent.setup();
+    render(<SourceImporter initialUrl="" initialMode="file" />);
+    await user.upload(screen.getByLabelText("选择要学习的文档"), new File(["hello"], "study.md"));
+    expect(await screen.findByRole("heading", { name: "学习讲义.md" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "网页链接" }));
+    expect(screen.getByLabelText("技术文档链接")).toBeInTheDocument();
+    expect(screen.queryByText("预览选中范围的正文")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "学习讲义.md" })).not.toBeInTheDocument();
   });
 });

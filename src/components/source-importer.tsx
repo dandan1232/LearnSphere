@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   sourceDocumentSchema,
@@ -12,6 +12,7 @@ import { putSource } from "@/lib/storage/database";
 
 interface SourceImporterProps {
   initialUrl: string;
+  initialMode?: "url" | "file";
 }
 
 interface ApiErrorBody {
@@ -32,17 +33,23 @@ const adapterLabels: Record<SourceInspection["adapter"], string> = {
   github: "GitHub Markdown",
   documentation: "技术文档",
   article: "公开文章",
+  pdf: "PDF 文档",
+  docx: "Word 文档",
+  markdown: "Markdown 文档",
 };
 
-export function SourceImporter({ initialUrl }: SourceImporterProps) {
+export function SourceImporter({ initialUrl, initialMode = "url" }: SourceImporterProps) {
   const router = useRouter();
   const autoStarted = useRef(false);
+  const [mode, setMode] = useState(initialMode);
   const [url, setUrl] = useState(initialUrl);
   const [inspection, setInspection] = useState<SourceInspection | null>(null);
   const [selectedChapterIds, setSelectedChapterIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
-  const [status, setStatus] = useState<"idle" | "inspecting" | "loading">("idle");
+  const [status, setStatus] = useState<"idle" | "inspecting" | "parsing" | "loading">("idle");
   const [error, setError] = useState("");
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [parseMessage, setParseMessage] = useState("");
 
   const inspect = useCallback(async (targetUrl: string) => {
     const normalizedUrl = targetUrl.trim();
@@ -50,6 +57,9 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
     setStatus("inspecting");
     setError("");
     setInspection(null);
+    setSelectedChapterIds(new Set());
+    setFilter("");
+    setWarnings([]);
 
     try {
       const response = await fetch("/api/sources/inspect", {
@@ -74,10 +84,45 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
   }, []);
 
   useEffect(() => {
-    if (!initialUrl || autoStarted.current) return;
+    if (initialMode === "file" || !initialUrl || autoStarted.current) return;
     autoStarted.current = true;
     void inspect(initialUrl);
-  }, [initialUrl, inspect]);
+  }, [initialUrl, initialMode, inspect]);
+
+  function changeMode(nextMode: "url" | "file") {
+    if (mode === nextMode) return;
+    setMode(nextMode);
+    setInspection(null);
+    setSelectedChapterIds(new Set());
+    setFilter("");
+    setError("");
+    setWarnings([]);
+  }
+
+  async function importFile(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setStatus("parsing");
+    setParseMessage("正在准备文档解析器…");
+    setInspection(null);
+    setSelectedChapterIds(new Set());
+    setFilter("");
+    setError("");
+    setWarnings([]);
+    try {
+      const { inspectLocalDocument } = await import("@/lib/sources/local-document");
+      const result = await inspectLocalDocument(file, setParseMessage);
+      setInspection(result.inspection);
+      setWarnings(result.warnings);
+      setSelectedChapterIds(new Set(result.inspection.chapters.filter((chapter) => chapter.selected).map((chapter) => chapter.id)));
+    } catch (reason) {
+      input.value = "";
+      setError(reason instanceof Error ? reason.message : "文件读取失败，请检查文件后重试。");
+    } finally {
+      setStatus("idle");
+    }
+  }
 
   const filteredChapters = useMemo(() => {
     if (!inspection) return [];
@@ -87,6 +132,7 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
       chapter.title.toLocaleLowerCase().includes(normalizedFilter),
     );
   }, [filter, inspection]);
+  const previewSection = inspection?.sections.find((section) => selectedChapterIds.has(section.chapterId));
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,6 +164,13 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
     setError("");
     try {
       const selectedChapters = inspection.chapters.filter((chapter) => selectedChapterIds.has(chapter.id));
+      if (mode === "file") {
+        const { selectLocalChapters } = await import("@/lib/sources/local-document");
+        const source = await selectLocalChapters(inspection, selectedChapterIds);
+        await putSource(source);
+        router.push(`/learn/${source.id}/configure`);
+        return;
+      }
       const response = await fetch("/api/sources/load", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -148,10 +201,19 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
       <header className="workspace-heading">
         <p className="section-kicker">SOURCE CHECK</p>
         <h1>先划定这次要掌握的范围。</h1>
-        <p>我们只读取你选择的公开章节，正文和学习记录最终保存在当前浏览器。</p>
+        <p>粘贴公开链接，或导入本地文档。选择学习范围后，正文和记录保存在当前浏览器。</p>
       </header>
 
-      <form className="inspect-form" onSubmit={handleSubmit}>
+      <div className="source-mode" role="group" aria-label="导入方式">
+        <button type="button" aria-pressed={mode === "url"} disabled={status !== "idle"} onClick={() => changeMode("url")}>
+          网页链接
+        </button>
+        <button type="button" aria-pressed={mode === "file"} disabled={status !== "idle"} onClick={() => changeMode("file")}>
+          本地文档
+        </button>
+      </div>
+
+      {mode === "url" ? <form className="inspect-form" onSubmit={handleSubmit}>
         <label htmlFor="inspect-url">技术文档链接</label>
         <div className="inspect-form__row">
           <input
@@ -162,12 +224,27 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://example.com/docs/chapter"
             required
+            disabled={status !== "idle"}
           />
           <button className="button button--primary" type="submit" disabled={status !== "idle"}>
-            {status === "inspecting" ? "正在识别章节…" : "重新识别"}
+            {status === "inspecting" ? "正在识别章节…" : inspection ? "重新识别" : "识别章节"}
           </button>
         </div>
-      </form>
+      </form> : (
+        <div className="document-upload">
+          <label htmlFor="document-file">选择要学习的文档</label>
+          <input
+            id="document-file"
+            type="file"
+            accept=".pdf,.docx,.md,.markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown"
+            disabled={status !== "idle"}
+            aria-describedby="document-file-hint document-file-privacy"
+            onChange={(event) => void importFile(event)}
+          />
+          <p id="document-file-hint" className="field-hint">支持 PDF、Word（.docx）和 Markdown，单个文件最多 20 MB。PDF 最多 200 页，扫描件需先识别文字。</p>
+          <p id="document-file-privacy" className="field-hint">文件在浏览器内解析，不上传原件。生成题目时，选中的正文会发送给你配置的模型。</p>
+        </div>
+      )}
 
       {error ? (
         <div className="notice notice--error" role="alert">
@@ -175,6 +252,15 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
           <p>{error}</p>
         </div>
       ) : null}
+
+      {status === "parsing" ? (
+        <div className="reading-state" role="status" aria-live="polite">
+          <span className="reading-state__counter">01</span>
+          <div><strong>{parseMessage}</strong><p>正在提取正文并保留标题或页码，完成后可以预览、选择学习范围。</p></div>
+        </div>
+      ) : null}
+
+      {warnings.length ? <div className="notice" role="status">{warnings.map((warning) => <p key={warning}>{warning}</p>)}</div> : null}
 
       {status === "inspecting" ? (
         <div className="reading-state" role="status" aria-live="polite">
@@ -228,6 +314,7 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
                   type="checkbox"
                   checked={selectedChapterIds.has(chapter.id)}
                   onChange={() => toggleChapter(chapter.id)}
+                  disabled={status !== "idle"}
                 />
                 <span className="chapter-option__mark" aria-hidden="true" />
                 <span className="chapter-option__index" aria-hidden="true">
@@ -240,6 +327,19 @@ export function SourceImporter({ initialUrl }: SourceImporterProps) {
               </label>
             ))}
           </fieldset>
+
+          {mode === "file" ? (
+            <details className="source-preview">
+              <summary>预览选中范围的正文</summary>
+              <p className="field-hint">显示首段的前 2000 字，请确认文字识别正确。图片、图表和复杂版式不会保留。</p>
+              {previewSection ? (
+                <>
+                  <strong>{previewSection.locator}</strong>
+                  <p className="source-preview__text">{previewSection.text.slice(0, 2000)}</p>
+                </>
+              ) : <p>先选择一个章节，再预览正文。</p>}
+            </details>
+          ) : null}
 
           <div className="workspace-actionbar">
             <p>最多选择 8 章；建议一次聚焦 1–3 章。</p>

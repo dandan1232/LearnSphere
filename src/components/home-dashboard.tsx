@@ -44,7 +44,7 @@ export function HomeDashboard() {
           把读过的，<span>真正答出来。</span>
         </h1>
         <p className="launch-panel__lead">
-          放进一篇技术文档或一章在线书籍。先做题，再沿着答案和原文把没掌握的地方找出来。
+          放进一篇技术文档、在线书籍或本地文件。先做题，再沿着答案和原文把没掌握的地方找出来。
         </p>
         <form className="source-form" action="/learn/new" method="get">
           <label htmlFor="source-url">从一个公开链接开始</label>
@@ -65,6 +65,11 @@ export function HomeDashboard() {
           </div>
           <p className="field-hint">支持公开文章、GitHub Markdown、Docsify 和 VitePress 文档。</p>
         </form>
+        <Link className="source-file-entry" href="/learn/new?mode=file">
+          <strong>或导入本地文档</strong>
+          <span>PDF · Word · Markdown</span>
+          <span aria-hidden="true">→</span>
+        </Link>
         <div className="trust-line" aria-label="隐私说明">
           <span>Key 不上云</span>
           <span>记录留本机</span>
