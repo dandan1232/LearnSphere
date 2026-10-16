@@ -37,7 +37,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <ThemeToggle />
+        <div className="site-header__actions">
+          <a
+            className="site-nav__link"
+            href="https://github.com/dandan1232/LearnSphere"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="GitHub 源码（在新标签页打开）"
+            title="查看 GitHub 源码（在新标签页打开）"
+          >
+            GitHub
+          </a>
+          <ThemeToggle />
+        </div>
       </header>
       <main id="main-content" className="site-main">
         {children}
