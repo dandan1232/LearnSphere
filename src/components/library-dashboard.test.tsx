@@ -96,3 +96,66 @@ it("matches completed questions and due reviews to the chapter that supplied the
     "href", "/learn/network-guide/configure?chapter=chapter-2",
   );
 });
+
+it("combines saved batches for the same PDF and counts overlapping reviews once", async () => {
+  const older: SourceDocument = {
+    ...source,
+    id: "pdf-first-batch",
+    url: "urn:learnsphere:file:a1b2c3",
+    adapter: "pdf",
+  };
+  const thirdChapter = { ...source.chapters[1], id: "chapter-3", title: "异常断开" };
+  const thirdSection = { ...source.sections[1], id: "section-3", chapterId: thirdChapter.id };
+  const newer: SourceDocument = {
+    ...older,
+    id: "pdf-second-batch",
+    chapters: [source.chapters[1], thirdChapter],
+    sections: [source.sections[1], thirdSection],
+    importedAt: "2026-08-11T01:00:00.000Z",
+  };
+  const separate: SourceDocument = { ...older, id: "different-pdf", url: "urn:learnsphere:file:d4e5f6" };
+  const overlappingQuestion: Question = {
+    ...question, id: "question-2", source: { ...question.source, sectionId: source.sections[1].id },
+  };
+  const thirdQuestion: Question = {
+    ...question, id: "question-3", source: { ...question.source, sectionId: thirdSection.id },
+  };
+  function completedBatch(record: SourceDocument, questions: Question[]): Attempt {
+    return {
+      ...attempt,
+      id: record.id,
+      quizSnapshot: { ...quiz, sourceIds: [record.id], questions },
+      results: Object.fromEntries(questions.map(({ id }) => [id, { ...attempt.results[question.id], questionId: id }])),
+    };
+  }
+
+  mocks.listSources.mockResolvedValue([newer, older, separate]);
+  mocks.listAttempts.mockResolvedValue([
+    completedBatch(older, [question, overlappingQuestion]),
+    completedBatch(newer, [thirdQuestion]),
+  ]);
+  mocks.listReviewEntries.mockReturnValue([{
+    question: overlappingQuestion,
+    quiz: { ...quiz, sourceIds: [older.id, newer.id] },
+    dueAt: "2000-01-01T00:00:00.000Z",
+  }]);
+  render(<LibraryDashboard />);
+
+  const sameFile = (await screen.findByText("3 个章节 · 3 个练过")).closest("details")!.parentElement!;
+  const otherFile = screen.getByText("2 个章节 · 0 个练过").closest("details")!.parentElement!;
+  expect(within(sameFile).getByText("1 题待复习", { selector: "summary span" })).toBeInTheDocument();
+  expect(within(sameFile).getAllByRole("link", { name: "为连接释放出题" })).toHaveLength(1);
+  expect(within(sameFile).queryByRole("link", { name: "继续出题" })).not.toBeInTheDocument();
+  expect(within(otherFile).getByRole("link", { name: "继续出题" })).toHaveAttribute(
+    "href", "/learn/different-pdf/configure",
+  );
+  expect(within(sameFile).getByRole("link", { name: "为连接建立出题" })).toHaveAttribute(
+    "href", "/learn/pdf-first-batch/configure?chapter=chapter-1",
+  );
+  expect(within(sameFile).getByRole("link", { name: "为连接释放出题" })).toHaveAttribute(
+    "href", "/learn/pdf-second-batch/configure?chapter=chapter-2",
+  );
+  expect(within(sameFile).getByRole("link", { name: "为异常断开出题" })).toHaveAttribute(
+    "href", "/learn/pdf-second-batch/configure?chapter=chapter-3",
+  );
+});

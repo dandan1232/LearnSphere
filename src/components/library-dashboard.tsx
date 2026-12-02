@@ -23,28 +23,47 @@ const reviewDate = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numer
 
 interface ChapterProgress {
   chapter: SourceChapter;
-  hasContent: boolean;
+  configureSourceId: string | null;
   practiced: boolean;
   dueCount: number;
   nextDueAt: number | null;
 }
 
 function buildLibrary(sources: SourceDocument[], attempts: Attempt[], now: number) {
+  const sourcesByUrl = new Map<string, SourceDocument[]>();
+  for (const source of sources) {
+    const url = new URL(source.url).href;
+    const batches = sourcesByUrl.get(url);
+    if (batches) batches.push(source);
+    else sourcesByUrl.set(url, [source]);
+  }
+
   const progressBySource = new Map<string, Map<string, ChapterProgress>>();
-  const items = sources.map((source) => {
-    const chapters = new Map<string, ChapterProgress>(source.chapters.map((chapter) => [
-      chapter.id, { chapter, hasContent: false, practiced: false, dueCount: 0, nextDueAt: null },
-    ]));
-    const progressBySection = new Map<string, ChapterProgress>();
-    for (const section of source.sections) {
-      const progress = chapters.get(section.chapterId);
-      if (progress) {
-        progress.hasContent = true;
-        progressBySection.set(section.id, progress);
+  const items = [...sourcesByUrl].map(([url, batches]) => {
+    const chapters = new Map<string, ChapterProgress>();
+    // Add chapters in import order and use the most recent batch with text for each link.
+    for (const source of batches.toReversed()) {
+      const batchChapters = new Map<string, ChapterProgress>();
+      for (const chapter of source.chapters) {
+        const progress = chapters.get(chapter.id) ?? {
+          chapter, configureSourceId: null, practiced: false, dueCount: 0, nextDueAt: null,
+        };
+        progress.chapter = chapter;
+        chapters.set(chapter.id, progress);
+        batchChapters.set(chapter.id, progress);
       }
+
+      const progressBySection = new Map<string, ChapterProgress>();
+      for (const section of source.sections) {
+        const progress = batchChapters.get(section.chapterId);
+        if (progress) {
+          progress.configureSourceId = source.id;
+          progressBySection.set(section.id, progress);
+        }
+      }
+      progressBySource.set(source.id, progressBySection);
     }
-    progressBySource.set(source.id, progressBySection);
-    return { source, chapters: [...chapters.values()] };
+    return { url, source: batches[0], singleBatch: batches.length === 1, chapters: [...chapters.values()] };
   });
 
   for (const attempt of attempts) {
@@ -62,9 +81,12 @@ function buildLibrary(sources: SourceDocument[], attempts: Attempt[], now: numbe
 
   for (const { question, quiz, dueAt } of listReviewEntries(attempts)) {
     const reviewTime = Date.parse(dueAt);
+    const matchedChapters = new Set<ChapterProgress>();
     for (const sourceId of quiz.sourceIds) {
       const progress = progressBySource.get(sourceId)?.get(question.source.sectionId);
-      if (!progress) continue;
+      if (progress) matchedChapters.add(progress);
+    }
+    for (const progress of matchedChapters) {
       if (reviewTime <= now) {
         progress.dueCount += 1;
       } else if (progress.nextDueAt === null || reviewTime < progress.nextDueAt) {
@@ -129,18 +151,21 @@ export function LibraryDashboard() {
         </div>
       ) : (
         <ul className={styles.sourceList}>
-          {items.map(({ source, chapters }, index) => {
-            const configureHref = `/learn/${encodeURIComponent(source.id)}/configure`;
+          {items.map(({ url, source, singleBatch, chapters }, index) => {
             const practiced = chapters.filter((chapter) => chapter.practiced).length;
             const due = chapters.reduce((count, chapter) => count + chapter.dueCount, 0);
             return (
-              <li key={source.id} className={styles.source}>
+              <li key={url} className={styles.source}>
                 <div className={styles.sourceHeader}>
                   <div>
                     <p className={styles.sourceType}>{sourceLabels[source.adapter]}</p>
                     <h2>{source.title}</h2>
                   </div>
-                  <Link className="button button--secondary" href={configureHref}>继续出题</Link>
+                  {singleBatch ? (
+                    <Link className="button button--secondary" href={`/learn/${encodeURIComponent(source.id)}/configure`}>
+                      继续出题
+                    </Link>
+                  ) : null}
                 </div>
                 <details className={styles.chapters} open={index === 0}>
                   <summary>
@@ -148,7 +173,7 @@ export function LibraryDashboard() {
                     {due > 0 ? <span className={styles.due}>{due} 题待复习</span> : null}
                   </summary>
                   <ul>
-                    {chapters.map(({ chapter, hasContent, practiced, dueCount, nextDueAt }) => (
+                    {chapters.map(({ chapter, configureSourceId, practiced, dueCount, nextDueAt }) => (
                       <li key={chapter.id} className={styles.chapter}>
                         <div>
                           <strong>{chapter.title}</strong>
@@ -158,10 +183,10 @@ export function LibraryDashboard() {
                               : nextDueAt !== null ? ` · 下次复习 ${reviewDate.format(nextDueAt)}` : null}
                           </p>
                         </div>
-                        {hasContent ? (
+                        {configureSourceId ? (
                           <Link
                             className={styles.chapterLink}
-                            href={`${configureHref}?chapter=${encodeURIComponent(chapter.id)}`}
+                            href={`/learn/${encodeURIComponent(configureSourceId)}/configure?chapter=${encodeURIComponent(chapter.id)}`}
                             aria-label={`为${chapter.title}出题`}
                           >
                             按章出题
