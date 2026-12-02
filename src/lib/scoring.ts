@@ -82,6 +82,7 @@ export function scoreObjectiveAnswers(
   );
 }
 
-export function calculateAttemptScore(results: Record<string, QuestionResult>) {
-  return roundScore(Object.values(results).reduce((sum, result) => sum + result.awardedPoints, 0));
+export function calculateAttemptScore(results: Record<string, QuestionResult>, maxPoints = 100) {
+  const total = Object.values(results).reduce((sum, result) => sum + result.awardedPoints, 0);
+  return maxPoints > 0 ? roundScore((total / maxPoints) * 100) : 0;
 }

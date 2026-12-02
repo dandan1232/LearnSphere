@@ -1,26 +1,37 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { TutorPanel } from "@/components/tutor-panel";
 import type { Attempt } from "@/lib/domain/models";
 import { attemptSchema } from "@/lib/domain/models";
-import { getAttempt, putAttempt } from "@/lib/storage/database";
+import { createMissedReviewQuiz } from "@/lib/review";
+import { getAttempt, openReviewAttempt, putAttempt } from "@/lib/storage/database";
 
 const typeLabel = { single: "单选", multiple: "多选", boolean: "判断", short: "简答" } as const;
 
 export function AttemptResults({ attemptId }: { attemptId: string }) {
+  const router = useRouter();
   const [attempt, setAttempt] = useState<Attempt | null | undefined>(undefined);
+  const [originalAttempt, setOriginalAttempt] = useState<Attempt>();
   const [tutorQuestionId, setTutorQuestionId] = useState("");
   const [highlightedQuestionId, setHighlightedQuestionId] = useState("");
+  const [startingReview, setStartingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
 
   useEffect(() => {
     let active = true;
     getAttempt(attemptId)
-      .then((record) => {
+      .then(async (record) => {
+        const review = record?.quizSnapshot.review;
+        const original = review?.kind === "missed"
+          ? await getAttempt(review.originalAttemptId).catch(() => undefined)
+          : undefined;
         if (!active) return;
         setAttempt(record ?? null);
+        setOriginalAttempt(original);
         const hash = decodeURIComponent(window.location.hash).replace(/^#question-/, "");
         if (hash) setHighlightedQuestionId(hash);
       })
@@ -46,6 +57,7 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
     if (!attempt) return { full: 0, partial: 0, wrong: 0 };
     return Object.values(attempt.results).reduce(
       (counts, result) => {
+        if (result.gradingStatus !== "complete") return counts;
         if (result.awardedPoints === result.maxPoints) counts.full += 1;
         else if (result.awardedPoints > 0) counts.partial += 1;
         else counts.wrong += 1;
@@ -54,6 +66,23 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
       { full: 0, partial: 0, wrong: 0 },
     );
   }, [attempt]);
+
+  async function startMissedReview() {
+    if (!attempt || startingReview) return;
+    setStartingReview(true);
+    setReviewError("");
+    try {
+      const quiz = createMissedReviewQuiz(attempt);
+      if (quiz) {
+        const reviewAttempt = await openReviewAttempt(quiz);
+        router.push(`/attempt/${encodeURIComponent(reviewAttempt.id)}`);
+      }
+    } catch {
+      setReviewError("暂时无法打开错题重练，请再试一次。");
+    } finally {
+      setStartingReview(false);
+    }
+  }
 
   function recordAssistance(questionId: string) {
     if (!attempt) return;
@@ -102,13 +131,19 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
           <p className="section-kicker">QUESTION REVIEW</p>
           <h2>逐题评分</h2>
         </div>
-        <p>展开题目查看答案、理由与原文片段。</p>
+        {summary.partial + summary.wrong > 0 ? (
+          <button className="button button--primary" type="button" disabled={startingReview} onClick={() => void startMissedReview()}>
+            {startingReview ? "正在准备重练…" : `重练未满分的 ${summary.partial + summary.wrong} 题`}
+          </button>
+        ) : <p>展开题目查看答案、理由与原文片段。</p>}
       </div>
+      {reviewError ? <p className="notice notice--error" role="alert">{reviewError}</p> : null}
 
       <div className="result-list">
         {attempt.quizSnapshot.questions.map((question, index) => {
           const result = attempt.results[question.id];
           const answer = attempt.answers[question.id];
+          const originalResult = originalAttempt?.results[question.id];
           if (!result) return null;
           const state = result.awardedPoints === result.maxPoints ? "full" : result.awardedPoints > 0 ? "partial" : "wrong";
           const selectedAnswer = question.options
@@ -139,6 +174,7 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
                 <section>
                   <h3>你的答案</h3>
                   <p>{question.type === "short" ? answer?.text || "未作答" : selectedAnswer || "未作答"}</p>
+                  {originalResult ? <p>上次得分 {originalResult.awardedPoints} / {originalResult.maxPoints}</p> : null}
                 </section>
                 {question.type === "short" ? (
                   <section>
@@ -173,6 +209,11 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
       </div>
 
       <div className="result-actions">
+        {originalAttempt ? (
+          <Link className="button button--secondary" href={`/attempt/${encodeURIComponent(originalAttempt.id)}/results`}>
+            查看上次结果
+          </Link>
+        ) : null}
         <Link className="button button--secondary" href={`/quiz/${attempt.quizId}`}>再测一次</Link>
         <Link className="button button--primary" href="/history">查看练习记录 →</Link>
       </div>

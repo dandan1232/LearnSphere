@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { attemptSchema, type Attempt, type Quiz } from "@/lib/domain/models";
+import { createActiveAttempt, type Attempt, type Quiz } from "@/lib/domain/models";
 import { getQuiz, listAttempts, putAttempt } from "@/lib/storage/database";
 
 const typeLabel = { single: "单选", multiple: "多选", boolean: "判断", short: "简答" } as const;
@@ -46,21 +46,7 @@ export function QuizLaunch({ quizId }: { quizId: string }) {
   async function startAttempt() {
     if (!quiz || starting) return;
     setStarting(true);
-    const timestamp = new Date().toISOString();
-    const attempt = attemptSchema.parse({
-      schemaVersion: 1,
-      id: `attempt-${crypto.randomUUID()}`,
-      quizId: quiz.id,
-      quizSnapshot: quiz,
-      status: "active",
-      answers: {},
-      results: {},
-      assistance: [],
-      score: null,
-      startedAt: timestamp,
-      updatedAt: timestamp,
-      completedAt: null,
-    });
+    const attempt = createActiveAttempt(quiz);
     await putAttempt(attempt);
     router.push(`/attempt/${attempt.id}`);
   }
@@ -120,7 +106,11 @@ export function QuizLaunch({ quizId }: { quizId: string }) {
 
       <div className="quiz-rules">
         <h2>计分方式</h2>
-        <p>客观题占 70 分，简答题占 30 分；多选题选对一部分可得部分分，错选会扣减该题得分。</p>
+        {quiz.review ? (
+          <p>按每道原题的评分标准计分，总分折算为 100 分。</p>
+        ) : (
+          <p>客观题占 70 分，简答题占 30 分；多选题选对一部分可得部分分，错选会扣减该题得分。</p>
+        )}
       </div>
 
       <div className="quiz-launch__actions">

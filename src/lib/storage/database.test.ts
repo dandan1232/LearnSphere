@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 
 import type { Attempt, Quiz } from "@/lib/domain/models";
-import { listAttempts, putAttempt, putQuiz, resetDatabaseConnectionForTests } from "@/lib/storage/database";
+import { getQuiz, listAttempts, openReviewAttempt, putAttempt, putQuiz, resetDatabaseConnectionForTests } from "@/lib/storage/database";
 
 const quiz: Quiz = {
   schemaVersion: 1,
@@ -65,5 +65,22 @@ describe("local learning database", () => {
 
     const attempts = await listAttempts();
     expect(attempts.map((attempt) => attempt.id)).toEqual(["attempt-new", "attempt-old"]);
+  });
+
+  it("opens a single resumable review when two requests start it together", async () => {
+    const reviewQuiz: Quiz = {
+      ...quiz,
+      id: "review-missed-attempt-old",
+      review: { kind: "missed", originalAttemptId: "attempt-old" },
+    };
+
+    const [first, second] = await Promise.all([
+      openReviewAttempt(reviewQuiz),
+      openReviewAttempt(reviewQuiz),
+    ]);
+
+    expect(first.id).toBe(second.id);
+    expect(first).toMatchObject({ status: "active", answers: {}, quizSnapshot: reviewQuiz });
+    expect(await getQuiz(reviewQuiz.id)).toEqual(reviewQuiz);
   });
 });

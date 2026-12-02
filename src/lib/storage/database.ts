@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
-import type { Attempt, Quiz, SourceDocument, TutorThread } from "@/lib/domain/models";
+import { createActiveAttempt, type Attempt, type Quiz, type SourceDocument, type TutorThread } from "@/lib/domain/models";
 
 interface LearnSphereDatabase extends DBSchema {
   sources: {
@@ -73,6 +73,26 @@ export async function getQuiz(id: string) {
 
 export async function putAttempt(attempt: Attempt) {
   return (await openDatabase()).put("attempts", attempt);
+}
+
+export async function openReviewAttempt(quiz: Quiz) {
+  const candidate = createActiveAttempt(quiz);
+  const database = await openDatabase();
+  const transaction = database.transaction(["quizzes", "attempts"], "readwrite");
+  const attempts = transaction.objectStore("attempts");
+  const records = await attempts.index("by-quiz-id").getAll(quiz.id);
+  const unfinished = records.find((attempt) => attempt.status !== "completed");
+  if (unfinished) {
+    await transaction.done;
+    return unfinished;
+  }
+
+  await Promise.all([
+    transaction.objectStore("quizzes").put(quiz),
+    attempts.add(candidate),
+    transaction.done,
+  ]);
+  return candidate;
 }
 
 export async function getAttempt(id: string) {

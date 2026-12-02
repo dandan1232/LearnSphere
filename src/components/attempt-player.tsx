@@ -188,11 +188,14 @@ export function AttemptPlayer({ attemptId }: { attemptId: string }) {
 
       setGradingPhase("summary");
       const timestamp = new Date().toISOString();
+      const maxPoints = attempt.quizSnapshot.review
+        ? attempt.quizSnapshot.questions.reduce((sum, question) => sum + question.points, 0)
+        : 100;
       const completed = attemptSchema.parse({
         ...gradingAttempt,
         status: "completed",
         results,
-        score: calculateAttemptScore(results),
+        score: calculateAttemptScore(results, maxPoints),
         updatedAt: timestamp,
         completedAt: timestamp,
       });

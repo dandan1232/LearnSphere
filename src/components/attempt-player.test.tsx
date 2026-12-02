@@ -133,6 +133,24 @@ describe("AttemptPlayer", () => {
     expect(completed?.results["question-1"]).toMatchObject({ awardedPoints: 100, correct: true });
   });
 
+  it("converts the original question points to a percentage for a review", async () => {
+    const review = structuredClone(attempt);
+    review.quizSnapshot.questions[0].points = 12;
+    review.quizSnapshot.review = { kind: "missed", originalAttemptId: "attempt-original" };
+    mocks.getAttempt.mockResolvedValue(review);
+    render(<AttemptPlayer attemptId={review.id} />);
+
+    fireEvent.click(await screen.findByRole("radio", { name: /正确答案/ }));
+    fireEvent.click(screen.getByRole("button", { name: "提交并查看得分" }));
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(`/attempt/${review.id}/results`));
+    expect(mocks.putAttempt).toHaveBeenCalledWith(expect.objectContaining({
+      status: "completed",
+      score: 100,
+      results: { "question-1": expect.objectContaining({ awardedPoints: 12, maxPoints: 12 }) },
+    }));
+  });
+
   it("shows the short-answer grading phase while waiting for AI", async () => {
     mocks.getAttempt.mockResolvedValue(structuredClone(shortAttempt));
     vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => undefined)));

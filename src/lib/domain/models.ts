@@ -101,6 +101,11 @@ export const quizConfigSchema = z.object({
   outputLanguage: z.string().min(2).max(16),
 });
 
+const quizReviewSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("missed"), originalAttemptId: z.string().min(1) }),
+  z.object({ kind: z.literal("daily") }),
+]);
+
 export const quizSchema = z.object({
   schemaVersion: z.literal(1),
   id: z.string().min(1),
@@ -110,6 +115,7 @@ export const quizSchema = z.object({
   config: quizConfigSchema,
   questions: z.array(questionSchema).min(1).max(50),
   createdAt: z.iso.datetime(),
+  review: quizReviewSchema.optional(),
 });
 
 export const learnerAnswerSchema = z.object({
@@ -182,3 +188,21 @@ export type LearnerAnswer = z.infer<typeof learnerAnswerSchema>;
 export type QuestionResult = z.infer<typeof questionResultSchema>;
 export type Attempt = z.infer<typeof attemptSchema>;
 export type TutorThread = z.infer<typeof tutorThreadSchema>;
+
+export function createActiveAttempt(quiz: Quiz): Attempt {
+  const timestamp = new Date().toISOString();
+  return attemptSchema.parse({
+    schemaVersion: 1,
+    id: `attempt-${crypto.randomUUID()}`,
+    quizId: quiz.id,
+    quizSnapshot: quiz,
+    status: "active",
+    answers: {},
+    results: {},
+    assistance: [],
+    score: null,
+    startedAt: timestamp,
+    updatedAt: timestamp,
+    completedAt: null,
+  });
+}
