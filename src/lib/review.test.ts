@@ -92,6 +92,37 @@ describe("review planning", () => {
     expect(listReviewEntries([answered])).toEqual([]);
   });
 
+  it("keeps the next review date when a learner answers correctly before it is due", () => {
+    const missed = completed(1, [question], [0]);
+    const sameDay = {
+      ...completed(1, [question], [10]),
+      id: "attempt-same-day",
+      completedAt: localDate(1, 18).toISOString(),
+    };
+    const onDueDate = completed(2, [question], [10]);
+    const repeatedEarly = completed(3, [question], [10]);
+
+    expect(listReviewEntries([sameDay, missed])[0]).toMatchObject({ streak: 0, dueAt: localDate(2).toISOString() });
+    expect(listReviewEntries([repeatedEarly, onDueDate, sameDay, missed])[0])
+      .toMatchObject({ streak: 1, dueAt: localDate(5).toISOString() });
+  });
+
+  it("advances only questions answered without a guided hint", () => {
+    const other = { ...question, id: "question-2" };
+    const missed = completed(1, [question, other], [0, 0]);
+    const review = completed(2, [question, other], [10, 10]);
+    review.assistance = [
+      { questionId: question.id, mode: "guided", usedAt: localDate(2, 16).toISOString() },
+      { questionId: other.id, mode: "review", usedAt: localDate(2, 18).toISOString() },
+    ];
+
+    const entries = listReviewEntries([review, missed]);
+    expect(entries.map(({ question, streak, dueAt }) => [question.id, streak, dueAt])).toEqual([
+      [question.id, 0, localDate(2).toISOString()],
+      [other.id, 1, localDate(5).toISOString()],
+    ]);
+  });
+
   it("selects at most five due questions across sources and resumes the same daily review", () => {
     const before = completed(1, [question], [0]);
     const extra = Array.from({ length: 5 }, (_, index) => ({ ...question, id: `extra-${index}` }));

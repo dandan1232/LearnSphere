@@ -60,12 +60,15 @@ export function listReviewEntries(attempts: Attempt[]): ReviewEntry[] {
     );
 
   for (const { attempt, completedAt } of completed) {
+    const guidedQuestions = new Set(attempt.assistance
+      .filter((event) => event.mode === "guided")
+      .map((event) => event.questionId));
     for (const question of attempt.quizSnapshot.questions) {
       const result = attempt.results[question.id];
       if (result?.gradingStatus !== "complete") continue;
       const existing = entries.get(question.id);
       const full = result.awardedPoints === result.maxPoints;
-      if (full && !existing) continue;
+      if (full && (!existing || completedAt < existing.dueAt || guidedQuestions.has(question.id))) continue;
 
       const streak = full && existing ? Math.min(existing.streak + 1, reviewIntervals.length - 1) : 0;
       entries.set(question.id, {
