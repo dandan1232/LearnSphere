@@ -1,7 +1,15 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore, type StoreValue } from "idb";
 
 import { createActiveAttempt, type Attempt, type Quiz, type SourceDocument, type TutorThread } from "@/lib/domain/models";
-import { learningBackupSchema, type LearningRecordCounts } from "@/lib/storage/backup";
+import {
+  BackupPreviewChangedError,
+  attemptsMatch,
+  learningBackupSchema,
+  parseLearningBackup,
+  type BackupAttemptConflict,
+  type LearningBackup,
+  type LearningBackupPreview,
+} from "@/lib/storage/backup";
 
 interface LearnSphereDatabase extends DBSchema {
   sources: {
@@ -147,6 +155,44 @@ export async function exportLearningBackup() {
   });
 }
 
+function countNewRecords(records: { id: string }[], localKeys: string[]) {
+  const existing = new Set(localKeys);
+  return records.filter(({ id }) => !existing.has(id)).length;
+}
+
+export async function previewLearningBackup(value: unknown): Promise<LearningBackupPreview> {
+  const backup = parseLearningBackup(value);
+  const database = await openDatabase();
+  const transaction = database.transaction(backupStores);
+  const attempts = transaction.objectStore("attempts");
+  const [sources, quizzes, tutorThreads, localAttempts] = await Promise.all([
+    transaction.objectStore("sources").getAllKeys(),
+    transaction.objectStore("quizzes").getAllKeys(),
+    transaction.objectStore("tutorThreads").getAllKeys(),
+    Promise.all(backup.attempts.map(({ id }) => attempts.get(id))),
+    transaction.done,
+  ]);
+
+  let newAttempts = 0;
+  const attemptConflicts: BackupAttemptConflict[] = [];
+  for (const [index, incoming] of backup.attempts.entries()) {
+    const local = localAttempts[index];
+    if (!local) newAttempts += 1;
+    else if (!attemptsMatch(local, incoming)) attemptConflicts.push({ local, incoming });
+  }
+
+  return {
+    backup,
+    additions: {
+      sources: countNewRecords(backup.sources, sources),
+      quizzes: countNewRecords(backup.quizzes, quizzes),
+      attempts: newAttempts,
+      tutorThreads: countNewRecords(backup.tutorThreads, tutorThreads),
+    },
+    attemptConflicts,
+  };
+}
+
 async function addMissingRecords<Store extends (typeof backupStores)[number]>(
   store: IDBPObjectStore<LearnSphereDatabase, typeof backupStores, Store, "readwrite">,
   records: StoreValue<LearnSphereDatabase, Store>[],
@@ -162,24 +208,27 @@ async function addMissingRecords<Store extends (typeof backupStores)[number]>(
   return inserts.length;
 }
 
-export async function restoreLearningBackup(value: unknown): Promise<LearningRecordCounts> {
-  const parsed = learningBackupSchema.safeParse(value);
-  if (!parsed.success) {
-    throw new Error("备份内容无法识别，请选用受支持的 LearnSphere 备份文件。");
-  }
-
-  const backup = parsed.data;
+async function mergeLearningBackup(backup: LearningBackup, replacements: BackupAttemptConflict[]) {
   const database = await openDatabase();
   const transaction = database.transaction(backupStores, "readwrite");
   try {
+    const attemptStore = transaction.objectStore("attempts");
+    if (replacements.length > 0) {
+      const current = await Promise.all(replacements.map(({ local }) => attemptStore.get(local.id)));
+      if (replacements.some(({ local }, index) => !current[index] || !attemptsMatch(current[index], local))) {
+        throw new BackupPreviewChangedError();
+      }
+    }
+
     const [sources, quizzes, attempts, tutorThreads] = await Promise.all([
       addMissingRecords(transaction.objectStore("sources"), backup.sources),
       addMissingRecords(transaction.objectStore("quizzes"), backup.quizzes),
-      addMissingRecords(transaction.objectStore("attempts"), backup.attempts),
+      addMissingRecords(attemptStore, backup.attempts),
       addMissingRecords(transaction.objectStore("tutorThreads"), backup.tutorThreads),
+      Promise.all(replacements.map(({ incoming }) => attemptStore.put(incoming))),
       transaction.done,
     ]);
-    return { sources, quizzes, attempts, tutorThreads };
+    return { additions: { sources, quizzes, attempts, tutorThreads }, replacedAttempts: replacements.length };
   } catch (error) {
     try {
       transaction.abort();
@@ -189,6 +238,15 @@ export async function restoreLearningBackup(value: unknown): Promise<LearningRec
     await transaction.done.catch(() => undefined);
     throw error;
   }
+}
+
+export async function restoreLearningBackup(value: unknown) {
+  return (await mergeLearningBackup(parseLearningBackup(value), [])).additions;
+}
+
+export async function confirmLearningBackup(preview: LearningBackupPreview, useBackup: ReadonlySet<string>) {
+  const replacements = preview.attemptConflicts.filter(({ incoming }) => useBackup.has(incoming.id));
+  return mergeLearningBackup(preview.backup, replacements);
 }
 
 export function resetDatabaseConnectionForTests() {

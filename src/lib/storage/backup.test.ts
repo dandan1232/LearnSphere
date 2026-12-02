@@ -1,10 +1,23 @@
 import "fake-indexeddb/auto";
 
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
+import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LearningBackup } from "@/lib/storage/backup";
-import { exportLearningBackup, putSource, resetDatabaseConnectionForTests, restoreLearningBackup } from "@/lib/storage/database";
+import { LearningBackup as LearningBackupPanel } from "@/components/learning-backup";
+import { BackupPreviewChangedError, type LearningBackup } from "@/lib/storage/backup";
+import {
+  confirmLearningBackup,
+  exportLearningBackup,
+  getAttempt,
+  getSource,
+  previewLearningBackup,
+  putAttempt,
+  putSource,
+  resetDatabaseConnectionForTests,
+  restoreLearningBackup,
+} from "@/lib/storage/database";
 
 const timestamp = "2026-11-28T02:00:00.000Z";
 const chapter = { id: "chapter", title: "缓存", url: "https://example.com/cache", depth: 0, selected: true };
@@ -75,6 +88,12 @@ const backup = {
   attempts: [attempt],
   tutorThreads: [tutorThread],
 } satisfies LearningBackup;
+const completedAttempt = {
+  ...attempt,
+  status: "completed",
+  score: 100,
+  completedAt: timestamp,
+} satisfies LearningBackup["attempts"][number];
 
 beforeEach(() => {
   vi.stubGlobal("indexedDB", new IDBFactory());
@@ -125,5 +144,88 @@ describe("learning backups", () => {
 
     await expect(restoreLearningBackup(backup)).rejects.toThrow("模拟写入失败");
     await expect(exportLearningBackup()).resolves.toMatchObject({ sources: [], quizzes: [], attempts: [], tutorThreads: [] });
+  });
+
+  it("previews new records and real conflicts without writing, then keeps local attempts by default", async () => {
+    const identical = { ...attempt, id: "identical", answers: { question: { text: "", selectedOptionIds: ["yes"] } } };
+    await putAttempt(attempt);
+    await putAttempt(identical);
+    const added = { ...attempt, id: "new" };
+    const preview = await previewLearningBackup({
+      ...backup,
+      sources: [source, source],
+      attempts: [completedAttempt, attempt, { ...attempt, id: identical.id }, added],
+    });
+
+    expect(preview.additions).toEqual({ sources: 1, quizzes: 1, attempts: 1, tutorThreads: 1 });
+    expect(preview.attemptConflicts).toEqual([{ local: attempt, incoming: completedAttempt }]);
+    await expect(getSource(source.id)).resolves.toBeUndefined();
+    await expect(getAttempt(added.id)).resolves.toBeUndefined();
+    await expect(confirmLearningBackup(preview, new Set())).resolves.toMatchObject({ additions: preview.additions, replacedAttempts: 0 });
+    await expect(getAttempt(attempt.id)).resolves.toEqual(attempt);
+    await expect(getAttempt(added.id)).resolves.toEqual(added);
+  });
+
+  it("adds new records and replaces only the attempts explicitly selected", async () => {
+    const otherAttempt = { ...attempt, id: "other" };
+    await putAttempt(attempt);
+    await putAttempt(otherAttempt);
+    const preview = await previewLearningBackup({
+      ...backup,
+      attempts: [completedAttempt, { ...completedAttempt, id: otherAttempt.id }],
+    });
+
+    await expect(confirmLearningBackup(preview, new Set([attempt.id]))).resolves.toEqual({
+      additions: { sources: 1, quizzes: 1, attempts: 0, tutorThreads: 1 }, replacedAttempts: 1,
+    });
+    await expect(getAttempt(attempt.id)).resolves.toEqual(completedAttempt);
+    await expect(getAttempt(otherAttempt.id)).resolves.toEqual(otherAttempt);
+  });
+
+  it("aborts the whole restore when a selected local attempt changes during preview even with the same timestamp", async () => {
+    await putAttempt(attempt);
+    const preview = await previewLearningBackup({ ...backup, attempts: [completedAttempt] });
+    const updatedAttempt = { ...attempt, answers: { question: { selectedOptionIds: ["no"], text: "" } } };
+    await putAttempt(updatedAttempt);
+
+    await expect(confirmLearningBackup(preview, new Set([attempt.id]))).rejects.toBeInstanceOf(BackupPreviewChangedError);
+    await expect(getAttempt(attempt.id)).resolves.toEqual(updatedAttempt);
+    await expect(exportLearningBackup()).resolves.toMatchObject({ sources: [], quizzes: [], tutorThreads: [] });
+  });
+
+  it("keeps the local attempt if another store fails after a selected replacement was queued", async () => {
+    await putAttempt(attempt);
+    const preview = await previewLearningBackup({ ...backup, attempts: [completedAttempt] });
+    const add = IDBObjectStore.prototype.add;
+    vi.spyOn(IDBObjectStore.prototype, "add").mockImplementation(function (this: IDBObjectStore, value, key) {
+      if (this.name === "tutorThreads") throw new Error("模拟写入失败");
+      return add.call(this, value, key);
+    });
+
+    await expect(confirmLearningBackup(preview, new Set([attempt.id]))).rejects.toThrow("模拟写入失败");
+    await expect(getAttempt(attempt.id)).resolves.toEqual(attempt);
+    await expect(exportLearningBackup()).resolves.toMatchObject({ sources: [], quizzes: [], tutorThreads: [] });
+  });
+
+  it("shows both versions before the user can select a backup version and confirm", async () => {
+    await putAttempt(attempt);
+    const file = new File([JSON.stringify({ ...backup, attempts: [completedAttempt] })], "learnsphere.json", { type: "application/json" });
+    render(createElement(LearningBackupPanel));
+    fireEvent.change(screen.getByLabelText("选择备份文件"), { target: { files: [file] } });
+
+    expect(await screen.findByRole("heading", { name: "恢复预览" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /保留本机/ })).toBeChecked();
+    expect(screen.getByText("未完成 · 已答 1/1 题")).toBeVisible();
+    expect(screen.getByText("已完成 · 100 分")).toBeVisible();
+    await expect(getAttempt(attempt.id)).resolves.toEqual(attempt);
+
+    fireEvent.click(screen.getByRole("radio", { name: /使用备份版本/ }));
+    fireEvent.click(screen.getByRole("button", { name: "确认恢复" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已使用备份版本恢复 1 场练习"));
+    await expect(getAttempt(attempt.id)).resolves.toEqual(completedAttempt);
+
+    fireEvent.change(screen.getByLabelText("选择备份文件"), { target: { files: [file] } });
+    expect(await screen.findByText("这份备份中的学习记录已存在。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "确认恢复" })).toBeDisabled();
   });
 });
