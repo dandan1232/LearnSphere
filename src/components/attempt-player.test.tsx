@@ -181,6 +181,6 @@ describe("AttemptPlayer", () => {
     fireEvent.click(await screen.findByRole("button", { name: "下一题 →" }));
 
     expect(await screen.findByRole("heading", { name: "第二题应该稳定出现在页头下方吗？" })).toBeInTheDocument();
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" }));
   });
 });
