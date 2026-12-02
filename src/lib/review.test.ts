@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+
+import type { Attempt, Question, Quiz } from "@/lib/domain/models";
+import { createMissedReviewQuiz, listReviewEntries, planDailyReview } from "@/lib/review";
+
+const question: Question = {
+  id: "question-1",
+  type: "single",
+  prompt: "请求如何被缓存？",
+  options: [{ id: "a", text: "通过缓存控制" }, { id: "b", text: "通过样式" }],
+  correctOptionIds: ["a"],
+  referenceAnswer: "",
+  rubric: [],
+  explanation: "缓存控制决定缓存行为。",
+  points: 10,
+  difficulty: "easy",
+  knowledgeTags: ["缓存"],
+  source: { sectionId: "section-1", locator: "第 1 章", excerpt: "缓存控制" },
+};
+
+function localDate(day: number, hour = 0) {
+  return new Date(2026, 11, day, hour);
+}
+
+function completed(day: number, questions: Question[], scores: number[], sourceId = "source-1"): Attempt {
+  const completedAt = localDate(day, 17).toISOString();
+  const quiz: Quiz = {
+    schemaVersion: 1,
+    id: `quiz-${sourceId}`,
+    title: "缓存练习",
+    sourceIds: [sourceId],
+    selectedChapterIds: [`chapter-${sourceId}`],
+    config: {
+      preset: "custom",
+      counts: { single: questions.length, multiple: 0, boolean: 0, short: 0 },
+      difficulty: "mixed",
+      outputLanguage: "zh-CN",
+    },
+    questions,
+    createdAt: completedAt,
+  };
+  return {
+    schemaVersion: 1,
+    id: `attempt-${day}-${sourceId}`,
+    quizId: quiz.id,
+    quizSnapshot: quiz,
+    status: "completed",
+    answers: {},
+    results: Object.fromEntries(questions.map((item, index) => [item.id, {
+      questionId: item.id,
+      awardedPoints: scores[index],
+      maxPoints: item.points,
+      correct: scores[index] === item.points,
+      reasoning: "",
+      criteria: [],
+      gradingStatus: "complete",
+    }])),
+    assistance: [],
+    score: 50,
+    startedAt: completedAt,
+    updatedAt: completedAt,
+    completedAt,
+  };
+}
+
+describe("review planning", () => {
+  it("reuses only graded questions that received less than full credit", () => {
+    const full = { ...question, id: "full" };
+    const pending = { ...question, id: "pending" };
+    const attempt = completed(1, [full, question, pending], [10, 5, 0]);
+    attempt.results.pending.gradingStatus = "pending";
+
+    expect(createMissedReviewQuiz(attempt)).toMatchObject({
+      config: { counts: { single: 1 } },
+      questions: [question],
+      review: { kind: "missed", originalAttemptId: attempt.id },
+    });
+  });
+
+  it("uses completion time and moves a missed question through local calendar days", () => {
+    const missed = completed(1, [question], [5]);
+    missed.updatedAt = localDate(15).toISOString();
+    const answered = completed(2, [question], [10]);
+    const answeredAgain = completed(5, [question], [10]);
+    const missedAgain = completed(12, [question], [0]);
+
+    expect(listReviewEntries([missed])[0].dueAt).toBe(localDate(2).toISOString());
+    expect(listReviewEntries([answered, missed])[0]).toMatchObject({ streak: 1, dueAt: localDate(5).toISOString() });
+    expect(listReviewEntries([answeredAgain, answered, missed])[0]).toMatchObject({ streak: 2, dueAt: localDate(12).toISOString() });
+    expect(listReviewEntries([missedAgain, answeredAgain, missed, answered])[0])
+      .toMatchObject({ streak: 0, dueAt: localDate(13).toISOString() });
+    expect(listReviewEntries([answered])).toEqual([]);
+  });
+
+  it("selects at most five due questions across sources and resumes the same daily review", () => {
+    const before = completed(1, [question], [0]);
+    const extra = Array.from({ length: 5 }, (_, index) => ({ ...question, id: `extra-${index}` }));
+    const other = completed(2, extra, [0, 0, 0, 0, 0], "source-2");
+    const history = [other, before];
+
+    expect(planDailyReview(history, localDate(2)).quiz?.questions).toEqual([question]);
+    const plan = planDailyReview(history, localDate(3));
+    expect(plan.dueCount).toBe(6);
+    expect(plan.quiz).toMatchObject({
+      id: "review-daily-2026-12-03",
+      sourceIds: ["source-1", "source-2"],
+      config: { counts: { single: 5 } },
+    });
+    expect(plan.quiz?.questions).toHaveLength(5);
+
+    const current = {
+      ...completed(3, [question], [10]),
+      quizId: plan.quiz!.id,
+      quizSnapshot: plan.quiz!,
+    };
+    expect(planDailyReview([current, ...history], localDate(3, 18)).current?.id).toBe(current.id);
+    expect(planDailyReview([{ ...current, status: "active", completedAt: null }, ...history], localDate(4)).current?.id)
+      .toBe(current.id);
+  });
+});

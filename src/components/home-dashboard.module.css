@@ -1,0 +1,26 @@
+.dailyReview {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+  border-block-start: 0.14rem solid var(--border-strong);
+  padding-block-start: var(--space-6);
+}
+
+.dailyReview h2 {
+  margin: 0;
+  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  line-height: 1.12;
+}
+
+.dailyReview p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+}
+
+.dailyReview [role="alert"] {
+  flex-basis: 100%;
+}

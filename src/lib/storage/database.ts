@@ -81,10 +81,11 @@ export async function openReviewAttempt(quiz: Quiz) {
   const transaction = database.transaction(["quizzes", "attempts"], "readwrite");
   const attempts = transaction.objectStore("attempts");
   const records = await attempts.index("by-quiz-id").getAll(quiz.id);
-  const unfinished = records.find((attempt) => attempt.status !== "completed");
-  if (unfinished) {
+  const existing = records.find((attempt) => attempt.status !== "completed")
+    ?? (quiz.review?.kind === "daily" ? records[0] : undefined);
+  if (existing) {
     await transaction.done;
-    return unfinished;
+    return existing;
   }
 
   await Promise.all([
