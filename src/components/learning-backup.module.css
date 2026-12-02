@@ -1,0 +1,23 @@
+.backup {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-3);
+  border-block-start: 0.14rem solid var(--border-strong);
+  padding-block-start: var(--space-8);
+}
+
+.backup h2,
+.backup p {
+  margin: 0;
+}
+
+.backup > p:not([role]) {
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+}

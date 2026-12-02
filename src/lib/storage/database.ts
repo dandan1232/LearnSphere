@@ -1,6 +1,7 @@
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore, type StoreValue } from "idb";
 
 import { createActiveAttempt, type Attempt, type Quiz, type SourceDocument, type TutorThread } from "@/lib/domain/models";
+import { learningBackupSchema, type LearningRecordCounts } from "@/lib/storage/backup";
 
 interface LearnSphereDatabase extends DBSchema {
   sources: {
@@ -120,6 +121,74 @@ export async function getTutorThread(id: string) {
 
 export async function listTutorThreadsForAttempt(attemptId: string) {
   return (await openDatabase()).getAllFromIndex("tutorThreads", "by-attempt-id", attemptId);
+}
+
+const backupStores = ["sources", "quizzes", "attempts", "tutorThreads"] as const;
+
+export async function exportLearningBackup() {
+  const database = await openDatabase();
+  const transaction = database.transaction(backupStores);
+  const [sources, quizzes, attempts, tutorThreads] = await Promise.all([
+    transaction.objectStore("sources").getAll(),
+    transaction.objectStore("quizzes").getAll(),
+    transaction.objectStore("attempts").getAll(),
+    transaction.objectStore("tutorThreads").getAll(),
+    transaction.done,
+  ]);
+
+  return learningBackupSchema.parse({
+    format: "learnsphere-backup",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    sources,
+    quizzes,
+    attempts,
+    tutorThreads,
+  });
+}
+
+async function addMissingRecords<Store extends (typeof backupStores)[number]>(
+  store: IDBPObjectStore<LearnSphereDatabase, typeof backupStores, Store, "readwrite">,
+  records: StoreValue<LearnSphereDatabase, Store>[],
+) {
+  const existing = new Set(await store.getAllKeys());
+  const inserts = [];
+  for (const record of records) {
+    if (existing.has(record.id)) continue;
+    existing.add(record.id);
+    inserts.push(store.add(record));
+  }
+  await Promise.all(inserts);
+  return inserts.length;
+}
+
+export async function restoreLearningBackup(value: unknown): Promise<LearningRecordCounts> {
+  const parsed = learningBackupSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error("备份内容无法识别，请选用受支持的 LearnSphere 备份文件。");
+  }
+
+  const backup = parsed.data;
+  const database = await openDatabase();
+  const transaction = database.transaction(backupStores, "readwrite");
+  try {
+    const [sources, quizzes, attempts, tutorThreads] = await Promise.all([
+      addMissingRecords(transaction.objectStore("sources"), backup.sources),
+      addMissingRecords(transaction.objectStore("quizzes"), backup.quizzes),
+      addMissingRecords(transaction.objectStore("attempts"), backup.attempts),
+      addMissingRecords(transaction.objectStore("tutorThreads"), backup.tutorThreads),
+      transaction.done,
+    ]);
+    return { sources, quizzes, attempts, tutorThreads };
+  } catch (error) {
+    try {
+      transaction.abort();
+    } catch {
+      // A failed IndexedDB request may have already aborted the transaction.
+    }
+    await transaction.done.catch(() => undefined);
+    throw error;
+  }
 }
 
 export function resetDatabaseConnectionForTests() {

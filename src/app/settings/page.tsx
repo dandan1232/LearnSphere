@@ -1,4 +1,5 @@
 import { AiSettingsForm } from "@/components/ai-settings-form";
+import { LearningBackup } from "@/components/learning-backup";
 
 export const metadata = { title: "模型设置" };
 
@@ -28,6 +29,7 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
         returnChapterId={returnChapterId}
         returnAttemptId={returnAttemptId ?? ""}
       />
+      <LearningBackup />
     </div>
   );
 }
