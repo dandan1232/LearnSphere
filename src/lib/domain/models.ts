@@ -116,6 +116,10 @@ export const quizSchema = z.object({
   questions: z.array(questionSchema).min(1).max(50),
   createdAt: z.iso.datetime(),
   review: quizReviewSchema.optional(),
+  variation: z.object({
+    originalAttemptId: z.string().min(1),
+    originalQuestionId: z.string().min(1),
+  }).optional(),
 });
 
 export const learnerAnswerSchema = z.object({

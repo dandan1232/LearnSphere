@@ -24,7 +24,7 @@ async function findQuestionSource(quiz: Quiz, question: Question) {
   throw new Error("没有找到这道题对应的原文，请重新导入资料并生成测验。");
 }
 
-export function VariantPracticeButton({ quiz, question }: { quiz: Quiz; question: Question }) {
+export function VariantPracticeButton({ attemptId, quiz, question }: { attemptId: string; quiz: Quiz; question: Question }) {
   const router = useRouter();
   const request = useRef<AbortController | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -71,7 +71,10 @@ export function VariantPracticeButton({ quiz, question }: { quiz: Quiz; question
       const newQuiz = quizSchema.safeParse(body?.quiz);
       if (!newQuiz.success) throw new Error("新题格式有误，请重试。");
       if (controller.signal.aborted) return;
-      await putQuiz(newQuiz.data);
+      await putQuiz({
+        ...newQuiz.data,
+        variation: { originalAttemptId: attemptId, originalQuestionId: question.id },
+      });
       if (!controller.signal.aborted) router.push(`/quiz/${encodeURIComponent(newQuiz.data.id)}`);
     } catch (error) {
       if (!controller.signal.aborted) {

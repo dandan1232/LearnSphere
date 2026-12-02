@@ -6,17 +6,44 @@ import { useEffect, useMemo, useState } from "react";
 
 import { TutorPanel } from "@/components/tutor-panel";
 import { VariantPracticeButton } from "@/components/variant-practice-button";
-import type { Attempt } from "@/lib/domain/models";
+import type { Attempt, QuestionResult } from "@/lib/domain/models";
 import { attemptSchema } from "@/lib/domain/models";
 import { createMissedReviewQuiz } from "@/lib/review";
-import { getAttempt, openReviewAttempt, putAttempt } from "@/lib/storage/database";
+import { getAttempt, listAttempts, openReviewAttempt, putAttempt } from "@/lib/storage/database";
 
 const typeLabel = { single: "单选", multiple: "多选", boolean: "判断", short: "简答" } as const;
+
+function latestVariationResults(attempts: Attempt[], originalAttemptId: string) {
+  const results = new Map<string, { attemptId: string; completedAt: number; result: QuestionResult }>();
+  for (const attempt of attempts) {
+    const variation = attempt.quizSnapshot.variation;
+    if (attempt.status !== "completed" || !attempt.completedAt || attempt.quizSnapshot.review ||
+        variation?.originalAttemptId !== originalAttemptId) continue;
+    const question = attempt.quizSnapshot.questions[0];
+    const result = attempt.results[question?.id];
+    if (result?.gradingStatus !== "complete") continue;
+
+    const completedAt = Date.parse(attempt.completedAt);
+    const previous = results.get(variation.originalQuestionId);
+    if (!previous || completedAt > previous.completedAt) {
+      results.set(variation.originalQuestionId, { attemptId: attempt.id, completedAt, result });
+    }
+  }
+  return results;
+}
+
+function questionResultsUrl(attemptId: string, questionId: string) {
+  return `/attempt/${encodeURIComponent(attemptId)}/results#question-${encodeURIComponent(questionId)}`;
+}
 
 export function AttemptResults({ attemptId }: { attemptId: string }) {
   const router = useRouter();
   const [attempt, setAttempt] = useState<Attempt | null | undefined>(undefined);
   const [originalAttempt, setOriginalAttempt] = useState<Attempt>();
+  const [variationResults, setVariationResults] = useState<{
+    attemptId: string;
+    byQuestion: ReturnType<typeof latestVariationResults>;
+  }>();
   const [tutorQuestionId, setTutorQuestionId] = useState("");
   const [highlightedQuestionId, setHighlightedQuestionId] = useState("");
   const [startingReview, setStartingReview] = useState(false);
@@ -27,18 +54,24 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
     getAttempt(attemptId)
       .then(async (record) => {
         const review = record?.quizSnapshot.review;
-        const original = review?.kind === "missed"
-          ? await getAttempt(review.originalAttemptId).catch(() => undefined)
-          : undefined;
+        const originalId = review?.kind === "missed"
+          ? review.originalAttemptId
+          : record?.quizSnapshot.variation?.originalAttemptId;
+        const original = originalId ? await getAttempt(originalId).catch(() => undefined) : undefined;
         if (!active) return;
         setAttempt(record ?? null);
         setOriginalAttempt(original);
         const hash = decodeURIComponent(window.location.hash).replace(/^#question-/, "");
-        if (hash) setHighlightedQuestionId(hash);
+        setHighlightedQuestionId(hash);
       })
       .catch(() => {
         if (active) setAttempt(null);
       });
+    listAttempts()
+      .then((history) => {
+        if (active) setVariationResults({ attemptId, byQuestion: latestVariationResults(history, attemptId) });
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -106,6 +139,11 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
   if (attempt.status !== "completed") {
     return <section className="placeholder-page"><h1>这场测验还没完成。</h1><Link className="button button--primary" href={`/attempt/${attempt.id}`}>继续作答</Link></section>;
   }
+  const isMissedReview = attempt.quizSnapshot.review?.kind === "missed";
+  const variation = attempt.quizSnapshot.variation;
+  const originalQuestion = !isMissedReview && variation && originalAttempt?.status === "completed"
+    ? originalAttempt.quizSnapshot.questions.find((question) => question.id === variation.originalQuestionId)
+    : undefined;
 
   return (
     <section className="attempt-results">
@@ -144,7 +182,10 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
         {attempt.quizSnapshot.questions.map((question, index) => {
           const result = attempt.results[question.id];
           const answer = attempt.answers[question.id];
-          const originalResult = originalAttempt?.results[question.id];
+          const originalResult = isMissedReview ? originalAttempt?.results[question.id] : undefined;
+          const latestVariation = variationResults?.attemptId === attempt.id
+            ? variationResults.byQuestion.get(question.id)
+            : undefined;
           if (!result) return null;
           const state = result.awardedPoints === result.maxPoints ? "full" : result.awardedPoints > 0 ? "partial" : "wrong";
           const selectedAnswer = question.options
@@ -203,8 +244,19 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
                 <button className="tutor-review-button" type="button" onClick={() => setTutorQuestionId(question.id)}>
                   问 AI：为什么是这个答案？ →
                 </button>
+                {latestVariation ? (
+                  <section>
+                    <h3>{latestVariation.result.awardedPoints === latestVariation.result.maxPoints
+                      ? "同知识点新题已答对"
+                      : "同知识点新题未满分"}</h3>
+                    <p>{latestVariation.result.awardedPoints} / {latestVariation.result.maxPoints} 分</p>
+                    <Link href={questionResultsUrl(latestVariation.attemptId, latestVariation.result.questionId)}>
+                      查看新题结果
+                    </Link>
+                  </section>
+                ) : null}
                 {state !== "full" && result.gradingStatus === "complete" ? (
-                  <VariantPracticeButton quiz={attempt.quizSnapshot} question={question} />
+                  <VariantPracticeButton attemptId={attempt.id} quiz={attempt.quizSnapshot} question={question} />
                 ) : null}
               </div>
             </details>
@@ -213,9 +265,14 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
       </div>
 
       <div className="result-actions">
-        {originalAttempt ? (
+        {originalAttempt && isMissedReview ? (
           <Link className="button button--secondary" href={`/attempt/${encodeURIComponent(originalAttempt.id)}/results`}>
             查看上次结果
+          </Link>
+        ) : null}
+        {originalAttempt && originalQuestion ? (
+          <Link className="button button--secondary" href={questionResultsUrl(originalAttempt.id, originalQuestion.id)}>
+            返回原题
           </Link>
         ) : null}
         <Link className="button button--secondary" href={`/quiz/${attempt.quizId}`}>再测一次</Link>

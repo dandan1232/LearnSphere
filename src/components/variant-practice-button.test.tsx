@@ -91,7 +91,7 @@ describe("VariantPracticeButton", () => {
       error: { code: "PROVIDER_FAILED", message: "模型暂时不可用。" },
     }, { status: 502 })).mockResolvedValueOnce(Response.json({ quiz: newQuiz }));
 
-    render(<VariantPracticeButton quiz={quiz} question={question} />);
+    render(<VariantPracticeButton attemptId="original-attempt" quiz={quiz} question={question} />);
     fireEvent.click(screen.getByRole("button", { name: "同知识点换题" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("模型暂时不可用。");
     expect(mocks.putQuiz).not.toHaveBeenCalled();
@@ -103,13 +103,16 @@ describe("VariantPracticeButton", () => {
     expect(body.source).toMatchObject({ id: source.id, sections: [source.sections[0]] });
     expect(body.variation).toEqual({ originalPrompt: question.prompt, knowledgeTags: question.knowledgeTags });
     expect(body.config.counts).toEqual(quiz.config.counts);
-    expect(mocks.putQuiz).toHaveBeenCalledWith(newQuiz);
+    expect(mocks.putQuiz).toHaveBeenCalledWith({
+      ...newQuiz,
+      variation: { originalAttemptId: "original-attempt", originalQuestionId: question.id },
+    });
   });
 
   it("shows a settings link without making a request when the model is not connected", () => {
     mocks.loadApiKey.mockReturnValue("");
 
-    render(<VariantPracticeButton quiz={quiz} question={question} />);
+    render(<VariantPracticeButton attemptId="original-attempt" quiz={quiz} question={question} />);
     fireEvent.click(screen.getByRole("button", { name: "同知识点换题" }));
 
     expect(screen.getByRole("link", { name: "打开模型设置" })).toHaveAttribute("href", "/settings");
