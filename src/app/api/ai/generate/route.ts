@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { aiProviderCredentialsSchema } from "@/lib/ai/contracts";
+import { aiProviderCredentialsSchema, quizVariationSchema } from "@/lib/ai/contracts";
 import { quizConfigSchema, sourceDocumentSchema } from "@/lib/domain/models";
 import { AiError } from "@/lib/server/ai-client";
 import { generateQuiz } from "@/lib/server/quiz-generator";
@@ -18,13 +18,14 @@ const requestSchema = z.object({
   provider: aiProviderCredentialsSchema,
   source: sourceDocumentSchema,
   config: quizConfigSchema,
+  variation: quizVariationSchema.optional(),
 });
 
 export async function POST(request: Request) {
   try {
     enforceRateLimit(request, "ai-generate", 10, 10 * 60_000);
     const input = requestSchema.parse(await readJsonRequest(request, 3_145_728));
-    const quiz = await generateQuiz(input.provider, input.source, input.config);
+    const quiz = await generateQuiz(input.provider, input.source, input.config, { variation: input.variation });
     return Response.json({ quiz });
   } catch (error) {
     if (error instanceof RequestGuardError) return requestGuardResponse(error);

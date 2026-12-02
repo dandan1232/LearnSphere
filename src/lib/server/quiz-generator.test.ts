@@ -189,7 +189,7 @@ describe("quiz generation normalization", () => {
       }))
       .mockResolvedValueOnce(JSON.stringify(aliasedDraft()));
 
-    const quiz = await generateQuiz(provider, source, config, completion);
+    const quiz = await generateQuiz(provider, source, config, { completion });
 
     expect(quiz.questions).toHaveLength(2);
     expect(completion).toHaveBeenCalledTimes(2);
@@ -205,7 +205,7 @@ describe("quiz generation normalization", () => {
       .mockResolvedValueOnce(JSON.stringify(inventedReference))
       .mockResolvedValueOnce(JSON.stringify(aliasedDraft()));
 
-    const quiz = await generateQuiz(provider, source, config, completion);
+    const quiz = await generateQuiz(provider, source, config, { completion });
 
     expect(quiz.questions).toHaveLength(2);
     expect(quiz.questions.map((question) => question.source.sectionId)).toEqual([
@@ -225,7 +225,7 @@ describe("quiz generation normalization", () => {
     });
     const completion = vi.fn<typeof createChatCompletion>().mockResolvedValue(incomplete);
 
-    await expect(generateQuiz(provider, source, config, completion)).rejects.toMatchObject({
+    await expect(generateQuiz(provider, source, config, { completion })).rejects.toMatchObject({
       code: "INVALID_RESPONSE",
       status: 502,
       message: expect.stringMatching(/已自动重试一次.*第 1 题的答案解析/),
@@ -251,7 +251,7 @@ describe("quiz generation normalization", () => {
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
-      await expect(generateQuiz(provider, source, config, completion)).rejects.toThrow(
+      await expect(generateQuiz(provider, source, config, { completion })).rejects.toThrow(
         "第 1 题的知识点标签第 1 项",
       );
       expect(errorLog).toHaveBeenCalledTimes(2);
@@ -308,6 +308,50 @@ describe("quiz generation normalization", () => {
       expect(question.rubric.reduce((sum, criterion) => sum + criterion.points, 0)).toBeCloseTo(question.points, 8);
     }
     expect(quiz.questions.reduce((sum, question) => sum + question.points, 0)).toBe(100);
+  });
+});
+
+describe("generating a one-question variation", () => {
+  const original = aliasedDraft().questions[0];
+  const variation = { originalPrompt: original.prompt, knowledgeTags: original.knowledgeTags };
+  const focusedSource = { ...source, sections: [{ ...source.sections[0], text: "智能体会先观察环境再行动。" }] };
+  const focusedConfig = { ...config, counts: { ...config.counts, short: 0 } };
+  const scenarioPrompt = "巡检机器人来到陌生房间，选择路线之前应进行哪项操作？";
+
+  it("retries a superficial copy and grounds the new scenario in even a short original section", async () => {
+    const completion = vi.fn<typeof createChatCompletion>()
+      .mockResolvedValueOnce(JSON.stringify({
+        title: "重复的练习题",
+        questions: [{ ...original, prompt: original.prompt.replace("？", "!") }],
+      }))
+      .mockResolvedValueOnce(JSON.stringify({
+        title: "观察环境练习",
+        questions: [{ ...original, prompt: scenarioPrompt }],
+      }));
+
+    const quiz = await generateQuiz(provider, focusedSource, focusedConfig, { completion, variation });
+
+    expect(completion).toHaveBeenCalledTimes(2);
+    expect(completion.mock.calls[0][1].messages[1].content).toContain(variation.originalPrompt);
+    expect(completion.mock.calls[1][1].messages[1].content).toContain("模型重复了原题");
+    expect(quiz.sourceIds).toEqual([source.id]);
+    expect(quiz.questions).toEqual([expect.objectContaining({
+      type: "single",
+      prompt: scenarioPrompt,
+      points: 100,
+      knowledgeTags: variation.knowledgeTags,
+      source: expect.objectContaining({ sectionId: "section-observe", excerpt: focusedSource.sections[0].text }),
+    })]);
+  });
+
+  it("rejects a new question unrelated to the original knowledge tags", async () => {
+    const completion = vi.fn<typeof createChatCompletion>().mockResolvedValue(JSON.stringify({
+      title: "错配的练习题",
+      questions: [{ ...original, prompt: scenarioPrompt, knowledgeTags: ["环境建模"] }],
+    }));
+
+    await expect(generateQuiz(provider, focusedSource, focusedConfig, { completion, variation }))
+      .rejects.toThrow("新题没有保留原题的知识点标签");
   });
 });
 

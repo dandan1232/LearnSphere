@@ -14,3 +14,10 @@ export const aiApiErrorSchema = z.object({
     message: z.string(),
   }),
 });
+
+export const quizVariationSchema = z.object({
+  originalPrompt: z.string().trim().min(1).max(1200),
+  knowledgeTags: z.array(z.string().trim().min(1).max(80)).min(1).max(6),
+});
+
+export type QuizVariation = z.infer<typeof quizVariationSchema>;

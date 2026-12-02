@@ -65,6 +65,9 @@ export function QuizLaunch({ quizId }: { quizId: string }) {
     );
   }
 
+  const shortCount = quiz.config.counts.short;
+  const hasMultiple = quiz.config.counts.multiple > 0;
+
   return (
     <section className="quiz-launch">
       <div className="quiz-launch__heading">
@@ -108,8 +111,13 @@ export function QuizLaunch({ quizId }: { quizId: string }) {
         <h2>计分方式</h2>
         {quiz.review ? (
           <p>按每道原题的评分标准计分，总分折算为 100 分。</p>
+        ) : shortCount === quiz.questions.length ? (
+          <p>简答题满分 100 分，按评分标准逐项给分。</p>
         ) : (
-          <p>客观题占 70 分，简答题占 30 分；多选题选对一部分可得部分分，错选会扣减该题得分。</p>
+          <p>
+            {shortCount > 0 ? "客观题占 70 分，简答题占 30 分。" : "客观题满分 100 分。"}
+            {hasMultiple ? "多选题选对一部分可得部分分，错选会扣减该题得分。" : ""}
+          </p>
         )}
       </div>
 

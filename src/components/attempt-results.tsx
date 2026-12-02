@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { TutorPanel } from "@/components/tutor-panel";
+import { VariantPracticeButton } from "@/components/variant-practice-button";
 import type { Attempt } from "@/lib/domain/models";
 import { attemptSchema } from "@/lib/domain/models";
 import { createMissedReviewQuiz } from "@/lib/review";
@@ -202,6 +203,9 @@ export function AttemptResults({ attemptId }: { attemptId: string }) {
                 <button className="tutor-review-button" type="button" onClick={() => setTutorQuestionId(question.id)}>
                   问 AI：为什么是这个答案？ →
                 </button>
+                {state !== "full" && result.gradingStatus === "complete" ? (
+                  <VariantPracticeButton quiz={attempt.quizSnapshot} question={question} />
+                ) : null}
               </div>
             </details>
           );
