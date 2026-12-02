@@ -63,6 +63,11 @@ export async function getSource(id: string) {
   return (await openDatabase()).get("sources", id);
 }
 
+export async function listSources() {
+  const database = await openDatabase();
+  return (await database.getAllFromIndex("sources", "by-imported-at")).reverse();
+}
+
 export async function putQuiz(quiz: Quiz) {
   return (await openDatabase()).put("quizzes", quiz);
 }

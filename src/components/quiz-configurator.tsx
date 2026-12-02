@@ -62,7 +62,7 @@ async function readGenerationError(response: Response) {
   }
 }
 
-export function QuizConfigurator({ sourceId }: { sourceId: string }) {
+export function QuizConfigurator({ sourceId, chapterId }: { sourceId: string; chapterId?: string }) {
   const router = useRouter();
   const [source, setSource] = useState<SourceDocument | null | undefined>(undefined);
   const [config, setConfig] = useState<QuizConfig>({
@@ -116,6 +116,9 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
   }, [generating, generationStages.length]);
   const providerSettings = loadAppSettings().provider;
   const hasProvider = Boolean(providerSettings.baseUrl && providerSettings.model && loadApiKey());
+  const chapter = chapterId ? source?.chapters.find((chapter) => chapter.id === chapterId) : undefined;
+  const chapterSections = chapter && source?.sections.filter((section) => section.chapterId === chapter.id);
+  const chapterUnavailable = chapterId && !chapterSections?.length;
 
   function choosePreset(preset: (typeof presets)[number]) {
     setConfig((current) => ({ ...current, preset: preset.id, counts: { ...preset.counts } }));
@@ -131,7 +134,7 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
   }
 
   async function generate() {
-    if (!source) return;
+    if (!source || chapterUnavailable) return;
     const provider = loadAppSettings().provider;
     const apiKey = loadApiKey();
     if (!provider.baseUrl || !provider.model || !apiKey) {
@@ -153,7 +156,7 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           provider: { baseUrl: provider.baseUrl, model: provider.model, apiKey },
-          source,
+          source: chapter && chapterSections ? { ...source, chapters: [chapter], sections: chapterSections } : source,
           config: parsedConfig.data,
         }),
       });
@@ -193,13 +196,28 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
     );
   }
 
+  if (chapterUnavailable) {
+    return (
+      <section className="placeholder-page">
+        <h1>找不到这个章节的正文</h1>
+        <p>返回我的资料，选择其他已保存的章节继续出题。</p>
+        <Link className="button button--secondary" href="/library">返回我的资料</Link>
+      </section>
+    );
+  }
+
+  const settingsParams = new URLSearchParams({ source: source.id });
+  if (chapter) settingsParams.set("chapter", chapter.id);
+  const settingsHref = `/settings?${settingsParams}`;
+
   return (
     <div className="quiz-configurator">
       <header className="config-heading">
         <p className="section-kicker">QUIZ SETUP</p>
         <h1>{source.title}</h1>
         <p>
-          {source.chapters.length} 个章节 · {source.sections.length} 个知识片段
+          {chapter ? `${chapter.title} · ${chapterSections?.length} 个知识片段`
+            : `${source.chapters.length} 个章节 · ${source.sections.length} 个知识片段`}
         </p>
       </header>
 
@@ -210,7 +228,7 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
             <strong>先连接你的 AI 模型</strong>
             <p>Key 默认只在当前浏览器会话中保存，服务器不会落库。</p>
           </div>
-          <Link className="button button--secondary" href={`/settings?source=${encodeURIComponent(source.id)}`}>
+          <Link className="button button--secondary" href={settingsHref}>
             打开模型设置
           </Link>
         </div>
@@ -220,7 +238,7 @@ export function QuizConfigurator({ sourceId }: { sourceId: string }) {
           <p>
             使用 <strong>{providerSettings.model}</strong>
           </p>
-          <Link href={`/settings?source=${encodeURIComponent(source.id)}`}>更换模型</Link>
+          <Link href={settingsHref}>更换模型</Link>
         </div>
       )}
 

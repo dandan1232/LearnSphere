@@ -15,6 +15,7 @@ import {
 
 interface AiSettingsFormProps {
   returnSourceId: string;
+  returnChapterId?: string;
   returnAttemptId: string;
 }
 
@@ -48,10 +49,12 @@ async function readError(response: Response) {
 function SettingsFields({
   initial,
   returnSourceId,
+  returnChapterId,
   returnAttemptId,
 }: {
   initial: StoredProviderSnapshot;
   returnSourceId: string;
+  returnChapterId?: string;
   returnAttemptId: string;
 }) {
   const router = useRouter();
@@ -120,8 +123,10 @@ function SettingsFields({
     event.preventDefault();
     if (!save()) return;
     setMessage({ kind: "success", text: "模型设置已保存在当前浏览器。" });
-    if (returnSourceId) router.push(`/learn/${returnSourceId}/configure`);
-    else if (returnAttemptId) router.push(`/attempt/${returnAttemptId}`);
+    if (returnSourceId) {
+      const chapter = returnChapterId ? `?chapter=${encodeURIComponent(returnChapterId)}` : "";
+      router.push(`/learn/${encodeURIComponent(returnSourceId)}/configure${chapter}`);
+    } else if (returnAttemptId) router.push(`/attempt/${returnAttemptId}`);
   }
 
   return (
@@ -202,7 +207,7 @@ function SettingsFields({
   );
 }
 
-export function AiSettingsForm({ returnSourceId, returnAttemptId }: AiSettingsFormProps) {
+export function AiSettingsForm({ returnSourceId, returnChapterId, returnAttemptId }: AiSettingsFormProps) {
   const snapshot = useSyncExternalStore(subscribeToBrowserStorage, getBrowserSnapshot, getServerSnapshot);
   const initial = JSON.parse(snapshot) as StoredProviderSnapshot;
   return (
@@ -210,6 +215,7 @@ export function AiSettingsForm({ returnSourceId, returnAttemptId }: AiSettingsFo
       key={snapshot}
       initial={initial}
       returnSourceId={returnSourceId}
+      returnChapterId={returnChapterId}
       returnAttemptId={returnAttemptId}
     />
   );

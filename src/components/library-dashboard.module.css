@@ -1,0 +1,134 @@
+.library {
+  max-width: 74rem;
+  margin-inline: auto;
+  padding-block: clamp(1rem, 5vw, 4rem);
+}
+
+.header,
+.sourceHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.header {
+  align-items: end;
+  border-block-end: 0.14rem solid var(--border-strong);
+  padding-block-end: var(--space-6);
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 2.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.header p,
+.feedback p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-secondary);
+}
+
+.sourceList,
+.chapters ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source {
+  border-block-end: 0.08rem solid var(--border-strong);
+  padding-block: var(--space-6);
+}
+
+.sourceHeader > div,
+.chapter > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sourceHeader {
+  align-items: center;
+}
+
+.sourceHeader h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+.sourceType {
+  margin: 0 0 var(--space-1);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.chapters {
+  margin-block-start: var(--space-3);
+}
+
+.chapters summary {
+  min-height: 2.75rem;
+  padding-block: var(--space-2);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.875rem;
+  width: fit-content;
+}
+
+.chapters summary:focus-visible {
+  outline: 0.2rem solid var(--focus);
+  outline-offset: 0.2rem;
+}
+
+.chapters summary .due {
+  margin-inline-start: var(--space-3);
+}
+
+.chapter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  border-block-start: 0.08rem solid var(--border);
+  padding: var(--space-2) var(--space-3);
+}
+
+.chapter p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+.due {
+  color: var(--text-primary);
+  font-weight: 750;
+}
+
+.chapterLink {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-underline-offset: 0.2em;
+}
+
+.feedback {
+  margin: var(--space-6) 0 0;
+  border: 0.08rem solid var(--border);
+  background: var(--surface-raised);
+  padding: var(--space-6);
+}
+
+.feedback h2,
+.feedback p:first-child {
+  margin: 0;
+}
+
+.feedback button {
+  margin-block-start: var(--space-4);
+}

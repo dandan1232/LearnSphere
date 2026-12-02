@@ -64,4 +64,24 @@ describe("QuizConfigurator", () => {
     expect(screen.getByRole("status")).toHaveTextContent("模型会先覆盖知识点");
     expect(screen.getByRole("button", { name: /AI 正在编排题目/ })).toBeDisabled();
   });
+
+  it("keeps the saved source ID and sends only the selected chapter", async () => {
+    const chapter = { ...source.chapters[0], id: "chapter-2", title: "第二章" };
+    const section = { ...source.sections[0], id: "section-2", chapterId: chapter.id };
+    mocks.getSource.mockResolvedValue({
+      ...source,
+      chapters: [...source.chapters, chapter],
+      sections: [...source.sections, section],
+    });
+    render(<QuizConfigurator sourceId={source.id} chapterId={chapter.id} />);
+
+    expect(await screen.findByText(/第二章 · 1 个知识片段/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "更换模型" })).toHaveAttribute(
+      "href", `/settings?source=${source.id}&chapter=${chapter.id}`,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /生成这份测验/ }));
+
+    const [, request] = mocks.fetch.mock.calls[0];
+    expect(JSON.parse(request.body).source).toEqual({ ...source, chapters: [chapter], sections: [section] });
+  });
 });
