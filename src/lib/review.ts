@@ -87,21 +87,36 @@ export function listReviewEntries(attempts: Attempt[]): ReviewEntry[] {
 
 export function planDailyReview(attempts: Attempt[], now: Date) {
   const today = reviewDateKey(now);
+  const dailyId = `review-daily-${today}`;
   const dailyAttempts = attempts.filter((attempt) => attempt.quizSnapshot.review?.kind === "daily");
+  const completedToday = dailyAttempts
+    .filter((attempt) => attempt.completedAt && reviewDateKey(new Date(attempt.completedAt)) === today)
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
   const current = dailyAttempts.find((attempt) => attempt.status !== "completed")
-    ?? dailyAttempts.find((attempt) => attempt.completedAt && reviewDateKey(new Date(attempt.completedAt)) === today);
+    ?? completedToday[0];
+  const first = completedToday.find((attempt) => attempt.quizId === dailyId) ?? completedToday.at(-1);
   const entries = listReviewEntries(attempts);
   const due = entries.filter((entry) => entry.dueAt <= now.toISOString());
   const next = entries[due.length];
-  const selection = due.slice(0, dailyQuestionLimit);
+  const plan = { current, first, dueCount: due.length, nextDueAt: next?.dueAt };
+  if ((current && current.status !== "completed") || !due.length) return { ...plan, quiz: undefined };
 
-  if (current || selection.length === 0) return { current, dueCount: due.length, nextDueAt: next?.dueAt };
-
+  // Guided questions may still be due. Let unseen questions go first.
+  const practiced = new Set(completedToday.flatMap((attempt) => attempt.quizSnapshot.questions.map(({ id }) => id)));
+  const selection = due.toSorted((a, b) => Number(practiced.has(a.question.id)) - Number(practiced.has(b.question.id)))
+    .slice(0, dailyQuestionLimit);
   const questions = selection.map((entry) => entry.question);
+  const extra = Boolean(current);
+  let id = dailyId;
+  if (extra) {
+    const used = new Set(dailyAttempts.map((attempt) => attempt.quizId));
+    let index = 1;
+    do { id = `${dailyId}-extra-${index++}`; } while (used.has(id));
+  }
   const quiz = quizSchema.parse({
     schemaVersion: 1,
-    id: `review-daily-${today}`,
-    title: `今日复习 · ${today}`,
+    id,
+    title: `${extra ? "复习加练" : "今日复习"} · ${today}`,
     sourceIds: [...new Set(selection.flatMap((entry) => entry.quiz.sourceIds))],
     selectedChapterIds: [...new Set(selection.flatMap((entry) => entry.quiz.selectedChapterIds))],
     config: {
@@ -114,5 +129,5 @@ export function planDailyReview(attempts: Attempt[], now: Date) {
     createdAt: now.toISOString(),
     review: { kind: "daily" },
   });
-  return { current, quiz, dueCount: due.length, nextDueAt: next?.dueAt };
+  return { ...plan, quiz };
 }

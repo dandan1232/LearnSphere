@@ -123,6 +123,40 @@ describe("review planning", () => {
     ]);
   });
 
+  it("gives the sixth due question a separate optional attempt and keeps the first result", () => {
+    const questions = Array.from({ length: 6 }, (_, i) => ({ ...question, id: `q-${i}` }));
+    const missed = completed(1, questions, questions.map(() => 0));
+    const firstQuiz = planDailyReview([missed], localDate(2)).quiz!;
+    const first = {
+      ...completed(2, firstQuiz.questions, [10, 10, 10, 10, 10]),
+      quizId: firstQuiz.id,
+      quizSnapshot: firstQuiz,
+    };
+    const now = localDate(2, 19);
+    const plan = planDailyReview([first, missed], now);
+    expect(plan.current).toBe(first);
+    expect(plan.dueCount).toBe(1);
+    expect(plan.quiz?.questions).toEqual([questions[5]]);
+    expect(plan.quiz?.id).not.toBe(firstQuiz.id);
+    expect(planDailyReview([missed, first], now).quiz?.id).toBe(plan.quiz?.id);
+
+    const extra = {
+      ...completed(2, [questions[5]], [10], "extra"),
+      completedAt: localDate(2, 18).toISOString(),
+      quizId: plan.quiz!.id,
+      quizSnapshot: plan.quiz!,
+    };
+    const resumable = planDailyReview([{ ...extra, status: "active", completedAt: null }, first, missed], now);
+    expect(resumable.current?.id).toBe(extra.id);
+    expect(resumable.quiz).toBeUndefined();
+    const done = planDailyReview([first, missed, extra], now);
+    expect(done.current).toBe(extra);
+    expect(done.first).toBe(first);
+    expect(done.dueCount).toBe(0);
+    expect(done.quiz).toBeUndefined();
+    expect(first.quizSnapshot.questions).toHaveLength(5);
+  });
+
   it("selects at most five due questions across sources and resumes the same daily review", () => {
     const before = completed(1, [question], [0]);
     const extra = Array.from({ length: 5 }, (_, index) => ({ ...question, id: `extra-${index}` }));

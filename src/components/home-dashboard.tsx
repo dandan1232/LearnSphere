@@ -41,8 +41,9 @@ export function HomeDashboard() {
   const attempts = records?.slice(0, 4) ?? [];
   const review = useMemo(() => records && planDailyReview(records, new Date()), [records]);
   const reviewAttempt = review?.current;
+  const reviewQuiz = review?.quiz;
 
-  async function startDailyReview() {
+  async function startDailyReview(requestedQuizId: string) {
     if (starting) return;
     setStarting(true);
     setReviewError("");
@@ -50,7 +51,7 @@ export function HomeDashboard() {
       const latest = await listAttempts();
       setRecords(latest);
       const { current, quiz } = planDailyReview(latest, new Date());
-      const attempt = current ?? (quiz ? await openReviewAttempt(quiz) : undefined);
+      const attempt = quiz?.id === requestedQuizId ? await openReviewAttempt(quiz) : current;
       if (attempt) {
         const path = `/attempt/${encodeURIComponent(attempt.id)}`;
         router.push(attempt.status === "completed" ? `${path}/results` : path);
@@ -141,25 +142,37 @@ export function HomeDashboard() {
           <div>
             <h2 id="daily-review-title">今日复习</h2>
             {reviewAttempt ? (
-              <p>{reviewAttempt.status === "completed" ? "今天安排的复习已完成。" : "你有一组复习还没完成。"}</p>
-            ) : review?.quiz ? (
-              <p>有 {review.dueCount} 题待复习，本次练 {review.quiz.questions.length} 题。</p>
+              <p>{reviewAttempt.status === "completed"
+                ? `本组已完成 ${reviewAttempt.quizSnapshot.questions.length} 题。${review?.dueCount
+                  ? `另有 ${review.dueCount} 题到期，今天可以先到这里。`
+                  : "今天的到期题已全部完成。"}`
+                : "你有一组复习还没完成。"}</p>
+            ) : reviewQuiz ? (
+              <p>有 {review.dueCount} 题待复习，本次练 {reviewQuiz.questions.length} 题。</p>
             ) : review?.nextDueAt ? (
               <p>今天无需复习。下次复习是 {new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" }).format(new Date(review.nextDueAt))}。</p>
             ) : review ? (
               <p>练习中未拿满分的题，会从次日开始安排复习。</p>
             ) : null}
           </div>
-          {reviewAttempt ? (
-            <Link className="button button--secondary" href={
-              `/attempt/${encodeURIComponent(reviewAttempt.id)}${reviewAttempt.status === "completed" ? "/results" : ""}`
-            }>
-              {reviewAttempt.status === "completed" ? "查看复习结果" : "继续复习"}
-            </Link>
-          ) : review?.quiz ? (
-            <button className="button button--primary" type="button" onClick={() => void startDailyReview()} disabled={starting}>
-              {starting ? "正在准备复习…" : "开始复习"}
-            </button>
+          {reviewAttempt || reviewQuiz ? (
+            <div className={styles.reviewActions}>
+              {review?.first && review.first.id !== reviewAttempt?.id ? (
+                <Link href={`/attempt/${encodeURIComponent(review.first.id)}/results`}>查看首组结果</Link>
+              ) : null}
+              {reviewAttempt ? (
+                <Link className="button button--secondary" href={
+                  `/attempt/${encodeURIComponent(reviewAttempt.id)}${reviewAttempt.status === "completed" ? "/results" : ""}`
+                }>
+                  {reviewAttempt.status === "completed" ? "查看复习结果" : "继续复习"}
+                </Link>
+              ) : null}
+              {reviewQuiz ? (
+                <button className="button button--primary" type="button" onClick={() => void startDailyReview(reviewQuiz.id)} disabled={starting}>
+                  {starting ? "正在准备复习…" : reviewAttempt ? `再练一组（${reviewQuiz.questions.length} 题）` : "开始复习"}
+                </button>
+              ) : null}
+            </div>
           ) : null}
           {reviewError ? <p className="notice notice--error" role="alert">{reviewError}</p> : null}
         </section>
