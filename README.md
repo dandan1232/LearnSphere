@@ -1,16 +1,23 @@
-<img width="1920" height="911" alt="image" src="https://github.com/user-attachments/assets/47e23c59-e146-4aa2-a001-0a450e675a12" /><img width="1920" height="911" alt="image" src="https://github.com/user-attachments/assets/2d6d7fed-276c-4d30-a14a-4a16073eeee9" /># LearnSphere
+# LearnSphere
 
-LearnSphere 是一个本地优先的 AI 主动回忆学习工具：粘贴公开技术文档或在线书籍链接，选择章节，生成混合题型测验，并在答题后获得可追溯的评分、原文证据和上下文 AI 讲解。
+LearnSphere 把技术文档、在线书籍或本地笔记变成练习题。先凭记忆作答，再对照原文看自己漏掉了什么。没拿满分的题从次日开始安排复习。
 
-**在线体验：[learnsphere.nianan.ggff.net](https://learnsphere.nianan.ggff.net)**
+[在线体验](https://learnsphere.nianan.ggff.net) · [本地运行与模型设置](#本地运行) · [示例笔记](src/test/fixtures/study.md) · [备份与恢复](#备份与恢复)
+
+## 从一份笔记开始
+
+1. 打开首页，点「或导入本地文档」，选择仓库里的 [study.md](src/test/fixtures/study.md)。无需模型密钥即可预览「主动回忆」和「间隔复习」两节。
+2. 勾选章节，点「确认范围，继续设置」。出题需要你自己的[兼容模型和 API Key](#本地运行)。选好题型和数量，点「生成这份测验」。
+3. 作答后点「提交并查看得分」，打开错题核对原文。第二天回到首页，查看到期的复习题。
+
+原文件在浏览器内解析。生成测验时，选中的正文会经 LearnSphere 服务端发给你配置的模型。请先确认这些内容可以交给该服务处理。
 
 ## 产品预览
 
-<img width="1920" height="989" alt="image" src="https://github.com/user-attachments/assets/9e8e621f-4b7a-4ff3-a469-fa43a01cbc6b" />
+<img width="1920" height="989" alt="LearnSphere 产品界面" src="https://github.com/user-attachments/assets/9e8e621f-4b7a-4ff3-a469-fa43a01cbc6b" />
 
-
-从公开链接识别书籍目录，选择本次真正要掌握的章节：
-
+<details>
+<summary>展开查看从公开链接选章节到答题复盘的截图</summary>
 
 <img width="1920" height="911" alt="image" src="https://github.com/user-attachments/assets/1a4b2305-bf9c-4869-877b-38a82372e96e" />
 
@@ -30,6 +37,11 @@ LearnSphere 是一个本地优先的 AI 主动回忆学习工具：粘贴公开�
 
 <img width="1920" height="911" alt="image" src="https://github.com/user-attachments/assets/1c6e48d1-712c-4c80-ae7a-5c5698428b8f" />
 
+<img width="1920" height="911" alt="LearnSphere 界面截图" src="https://github.com/user-attachments/assets/47e23c59-e146-4aa2-a001-0a450e675a12" />
+
+<img width="1920" height="911" alt="LearnSphere 界面截图" src="https://github.com/user-attachments/assets/2d6d7fed-276c-4d30-a14a-4a16073eeee9" />
+
+</details>
 
 ## 已实现能力
 
@@ -46,6 +58,12 @@ LearnSphere 是一个本地优先的 AI 主动回忆学习工具：粘贴公开�
 - 按场次状态、得分情况、题型、章节位置和知识标签筛选复盘记录。
 - 亮色/深色主题、响应式布局、键盘焦点和减少动态效果支持。
 
+## 备份与恢复
+
+换设备或清除站点数据前，打开「模型设置」里的「学习数据备份」，点「下载备份」。保存好 JSON 文件，它包含资料正文、题库、练习记录和导师对话。
+
+在目标浏览器点「从备份恢复」，先看预计新增的记录。同一场练习有两个版本时，默认「保留本机」，也可以逐场选择「使用备份版本」。核对后点「确认恢复」。
+
 ## 隐私与安全边界
 
 - API Key 默认写入 `sessionStorage`，关闭浏览器会话后清除；用户可主动选择记住在当前设备。
@@ -53,7 +71,7 @@ LearnSphere 是一个本地优先的 AI 主动回忆学习工具：粘贴公开�
 - 服务端仅允许 HTTPS 模型接口，并对目标域名做 DNS 与内网地址校验，降低 SSRF 风险。
 - 导入链接、模型地址和重定向都会阻止 localhost、私网、链路本地及保留地址。
 - API 设有请求体上限和进程内访问频率限制；公开部署应只让 Next.js 监听 `127.0.0.1`，由 Nginx 暴露 80/443。
-- 学习数据存在浏览器中，清除站点数据会删除本地记录。第一版不提供跨设备同步。
+- 学习数据保存在当前浏览器，设备之间不会自动同步。可用[备份与恢复](#备份与恢复)手动迁移。
 - 本地文档原件不上传、不保存；生成题目时，选中的正文会经服务端转发给用户配置的模型。单个文件最多 20 MB、50 万字符，PDF 最多 200 页。暂不支持扫描件识字、旧版 `.doc` 和图片内容；加密文件需先解除密码保护。
 
 ## 本地运行
