@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import Link from "next/link";
 import { type FormEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 
@@ -94,7 +95,7 @@ export function TutorPanel({ attempt, question, result, mode, onClose, onUsed }:
     setPending(true);
     setError("");
     try {
-      const response = await fetch("/api/ai/tutor", {
+      const response = await fetch(withBasePath("/api/ai/tutor"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

@@ -9,5 +9,5 @@ git checkout main
 git pull --ff-only origin main
 docker compose -f deploy/docker-compose.yml up --detach --build --remove-orphans
 sleep 3
-curl --fail --silent --show-error http://127.0.0.1:3100/api/health
+curl --fail --silent --show-error http://127.0.0.1:3100/learnsphere/api/health
 printf '\nLearnSphere deployment completed.\n'

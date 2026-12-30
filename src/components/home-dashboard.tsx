@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -77,7 +78,7 @@ export function HomeDashboard() {
         <p className="launch-panel__lead">
           放进一篇技术文档、在线书籍或本地文件。先做题，再沿着答案和原文把没掌握的地方找出来。
         </p>
-        <form className="source-form" action="/learn/new" method="get">
+        <form className="source-form" action={withBasePath("/learn/new")} method="get">
           <label htmlFor="source-url">从一个公开链接开始</label>
           <div className="source-form__row">
             <input

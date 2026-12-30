@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
 
@@ -80,7 +81,7 @@ function SettingsFields({
     setTesting(true);
     setMessage(null);
     try {
-      const response = await fetch("/api/ai/test", {
+      const response = await fetch(withBasePath("/api/ai/test"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ provider: parsed.data }),

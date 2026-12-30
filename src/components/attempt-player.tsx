@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -161,7 +162,7 @@ export function AttemptPlayer({ attemptId }: { attemptId: string }) {
               "简答题需要原出题模型评分，请先在模型设置中补回 API Key。你的答案已经保存。",
             );
           }
-          const response = await fetch("/api/ai/grade", {
+          const response = await fetch(withBasePath("/api/ai/grade"), {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({

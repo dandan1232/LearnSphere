@@ -129,7 +129,7 @@ export async function createChatCompletion(
         authorization: `Bearer ${provider.apiKey}`,
         "content-type": "application/json",
         accept: "application/json",
-        "user-agent": "LearnSphere/0.1 (+https://learnsphere.nianan.ggff.net)",
+        "user-agent": "LearnSphere/0.1 (+https://150.158.48.172/learnsphere)",
       },
       body: JSON.stringify({
         model: provider.model,

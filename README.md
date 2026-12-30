@@ -2,7 +2,7 @@
 
 LearnSphere 把技术文档、在线书籍或本地笔记变成练习题。先凭记忆作答，再对照原文看自己漏掉了什么。没拿满分的题从次日开始安排复习。
 
-[在线体验](https://learnsphere.nianan.ggff.net) · [本地运行与模型设置](#本地运行) · [示例笔记](src/test/fixtures/study.md) · [备份与恢复](#备份与恢复)
+[在线体验](https://150.158.48.172/learnsphere) · [本地运行与模型设置](#本地运行) · [示例笔记](src/test/fixtures/study.md) · [备份与恢复](#备份与恢复)
 
 ## 从一份笔记开始
 
@@ -108,37 +108,22 @@ npm run verify
 
 ## 生产部署
 
-仓库提供 Docker Compose，以及 Ubuntu + systemd + Nginx 两种部署基线：
+线上入口为 [https://150.158.48.172/learnsphere](https://150.158.48.172/learnsphere)。请使用覆盖该 IP 的有效 HTTPS 证书。公网 HTTP 无法保护用户填写的模型密钥，部分浏览器也会禁用文件导入和测验所需的功能。
 
-- `Dockerfile` 与 `deploy/docker-compose.yml`：推荐方式，应用以非 root 用户运行并仅绑定 `127.0.0.1:3100`。
-- `deploy/learnsphere.service`：无 Docker 环境的备用方式，让应用以 `ubuntu` 用户在 `127.0.0.1:3100` 运行。
-- `deploy/nginx-http.conf`：Nginx 反向代理与证书签发前的 HTTP 配置。
-- `deploy/openresty-1panel.conf` 与 `deploy/openresty-proxy.conf`：已有 1Panel OpenResty 服务器的站点配置。
-- `deploy/deploy.sh`：拉取 `main`、安装锁定依赖、执行完整验证并重启服务。
+[Docker Compose](deploy/docker-compose.yml) 在构建时传入 `NEXT_PUBLIC_BASE_PATH=/learnsphere`，服务仅绑定 `127.0.0.1:3100`。本地开发默认部署在根路径。修改前缀后需要重新构建，并同步调整反向代理与健康检查。使用 [systemd](deploy/learnsphere.service) 时，在应用目录执行 `NEXT_PUBLIC_BASE_PATH=/learnsphere npm run build`。
 
-首次部署示例：
+在已配置 Git 和 Docker Compose 的服务器上运行以下命令。
 
 ```bash
-sudo apt update
-sudo apt install -y nginx certbot python3-certbot-nginx git docker.io docker-compose-plugin
 git clone https://github.com/dandan1232/LearnSphere.git /home/ubuntu/learn-sphere
 cd /home/ubuntu/learn-sphere
-docker compose -f deploy/docker-compose.yml up --detach --build
-sudo cp deploy/nginx-http.conf /etc/nginx/sites-available/learnsphere
-sudo ln -s /etc/nginx/sites-available/learnsphere /etc/nginx/sites-enabled/learnsphere
-sudo nginx -t
-sudo systemctl enable --now nginx
-sudo certbot --nginx -d learnsphere.nianan.ggff.net --redirect
+docker compose -f deploy/docker-compose.yml up --detach --build --wait
+curl --fail http://127.0.0.1:3100/learnsphere/api/health
 ```
 
-后续发布：
+将 [代理片段](deploy/openresty-proxy.conf) 保存到现有 Nginx 或 OpenResty 配置目录下的 `conf.d/learnsphere.inc`，在 IP 站点已有的 `server` 块中引用它。可参考 [Nginx](deploy/nginx-http.conf) 或 [1Panel](deploy/openresty-1panel.conf) 示例，按实际目录调整路径。请保留请求中的 `/learnsphere` 前缀，避免强制为首页补斜杠。检查配置通过后重新加载代理，再访问 [健康检查](https://150.158.48.172/learnsphere/api/health)。
 
-```bash
-cd /home/ubuntu/learn-sphere
-./deploy/deploy.sh
-```
-
-如果域名经过 Cloudflare 代理，证书签发后将 SSL/TLS 模式设为 Full (strict)。不要把服务器密码、API Key 或 Cloudflare 凭据提交到仓库。
+后续发布时，在应用目录执行 `./deploy/deploy.sh` 拉取 main、重新构建并检查服务。请勿将密码或 API Key 提交到仓库。
 
 ## 技术栈
 

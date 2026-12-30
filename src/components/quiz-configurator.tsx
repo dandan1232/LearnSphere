@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -151,7 +152,7 @@ export function QuizConfigurator({ sourceId, chapterId }: { sourceId: string; ch
     setGenerationStage(0);
     setError("");
     try {
-      const response = await fetch("/api/ai/generate", {
+      const response = await fetch(withBasePath("/api/ai/generate"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

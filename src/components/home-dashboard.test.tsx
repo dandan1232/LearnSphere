@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { HomeDashboard } from "@/components/home-dashboard";
 
@@ -18,6 +18,18 @@ const extraQuiz = { id: "extra", questions: [{ id: "six" }] };
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.listAttempts.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it.each([undefined, "/learnsphere"])("keeps the import form under base path %s", async (basePath) => {
+  vi.stubEnv("NEXT_PUBLIC_BASE_PATH", basePath);
+  render(<HomeDashboard />);
+  await waitFor(() => expect(mocks.plan).toHaveBeenCalled());
+  expect(screen.getByLabelText("从一个公开链接开始").closest("form"))
+    .toHaveAttribute("action", `${basePath ?? ""}/learn/new`);
 });
 
 it("offers extra practice without starting it or replacing the first result", async () => {

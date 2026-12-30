@@ -20,7 +20,7 @@ The MVP is intentionally local-first. It has no account system and no server-sid
 - Tutor: available during the quiz but operates in guided mode. It explains concepts and provides hints without revealing the answer. After submission it may explain the answer directly.
 - Language: follow the source language automatically with an explicit override.
 - Storage: attempts, sources, quizzes, and settings stay in the browser. The API key defaults to session-only storage with an opt-in “remember on this device” setting.
-- Deployment: local development plus production deployment at `learnsphere.nianan.ggff.net` behind HTTPS.
+- Deployment: local development at the root path and production at `https://150.158.48.172/learnsphere`. The API paths below are relative to the deployment base path.
 
 ## 3. Technical architecture
 

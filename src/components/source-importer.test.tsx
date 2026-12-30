@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SourceImporter } from "@/components/source-importer";
 
@@ -87,10 +87,16 @@ describe("SourceImporter", () => {
     );
   });
 
-  it("automatically inspects an initial URL and selects its current chapter", async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([undefined, "/learnsphere"])("inspects an initial URL with base path %s and selects its chapter", async (basePath) => {
+    vi.stubEnv("NEXT_PUBLIC_BASE_PATH", basePath);
     render(<SourceImporter initialUrl={inspection.originalUrl} />);
 
     expect(await screen.findByRole("heading", { name: inspection.title })).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(`${basePath ?? ""}/api/sources/inspect`, expect.objectContaining({ method: "POST" }));
     expect(screen.getByRole("checkbox", { name: /第六章 框架开发实践/ })).toBeChecked();
     expect(screen.getByText("找到 2 个可选章节 · 输出语言将跟随中文")).toBeInTheDocument();
   });

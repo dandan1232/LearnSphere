@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -57,7 +58,7 @@ export function VariantPracticeButton({ attemptId, quiz, question }: { attemptId
         originalPrompt: question.prompt,
         knowledgeTags: question.knowledgeTags,
       };
-      const response = await fetch("/api/ai/generate", {
+      const response = await fetch(withBasePath("/api/ai/generate"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ provider: provider.data, source, config, variation }),

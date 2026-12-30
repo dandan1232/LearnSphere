@@ -1,5 +1,6 @@
 "use client";
 
+import { withBasePath } from "@/lib/base-path";
 import { useRouter } from "next/navigation";
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -62,7 +63,7 @@ export function SourceImporter({ initialUrl, initialMode = "url" }: SourceImport
     setWarnings([]);
 
     try {
-      const response = await fetch("/api/sources/inspect", {
+      const response = await fetch(withBasePath("/api/sources/inspect"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url: normalizedUrl }),
@@ -171,7 +172,7 @@ export function SourceImporter({ initialUrl, initialMode = "url" }: SourceImport
         router.push(`/learn/${source.id}/configure`);
         return;
       }
-      const response = await fetch("/api/sources/load", {
+      const response = await fetch(withBasePath("/api/sources/load"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

@@ -175,7 +175,7 @@ export async function safeFetchText(rawUrl: string, redirectCount = 0): Promise<
       signal: controller.signal,
       headers: {
         accept: "text/html,text/markdown,text/plain;q=0.9,*/*;q=0.1",
-        "user-agent": "LearnSphere/0.1 (+https://learnsphere.nianan.ggff.net)",
+        "user-agent": "LearnSphere/0.1 (+https://150.158.48.172/learnsphere)",
       },
     });
 
